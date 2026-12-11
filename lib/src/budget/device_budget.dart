@@ -1,40 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../device_profile.dart';
 import 'device_load.dart';
 
-/// A running feature's hold on the [DeviceBudget]; [release] it when the feature stops.
-class DeviceBudgetSlot extends ChangeNotifier implements ValueListenable<DeviceLoadMode> {
-  DeviceBudgetSlot._(this.feature, this.load, this._order);
-
-  /// The feature's name.
-  final String feature;
-
-  /// What it costs and how much it matters.
-  final DeviceLoad load;
-
-  final int _order;
-  DeviceLoadMode _mode = DeviceLoadMode.full;
-  bool _released = false;
-
-  /// How the feature may run right now.
-  @override
-  DeviceLoadMode get value => _mode;
-
-  void _set(DeviceLoadMode mode) {
-    if (mode == _mode) return;
-    _mode = mode;
-    notifyListeners();
-  }
-
-  /// Gives the room back, so lower features may come back.
-  void release() {
-    if (_released) return;
-    _released = true;
-    DeviceBudget.i._release(this);
-  }
-}
+part 'budget_ranking.dart';
+part 'device_budget_slot.dart';
 
 /// Shares the device among the features running at the same time, by percent.
 ///
@@ -61,6 +34,8 @@ class DeviceBudget extends ChangeNotifier {
 
   DeviceBudgetPreset _preset = _pending;
   final List<DeviceBudgetSlot> _slots = [];
+  final Map<String, DeviceBudgetSlot> _turns = {};
+  Timer? _rotation;
   int _next = 0;
   double _used = 0;
 
@@ -79,8 +54,12 @@ class DeviceBudget extends ChangeNotifier {
 
   /// Starts [feature] and holds its room until [DeviceBudgetSlot.release]. Its load comes from the preset,
   /// or from [load]; a feature in neither costs nothing and always runs in full.
-  DeviceBudgetSlot acquire(String feature, {DeviceLoad? load}) {
-    final slot = DeviceBudgetSlot._(feature, load ?? _preset.loads[feature] ?? const DeviceLoad(share: 0, priority: 100), _next++);
+  ///
+  /// It becomes the latest of its group, playing before the others, unless [latest] is false, such as for an
+  /// item that only scrolled into view; call [DeviceBudgetSlot.bump] when the user picks it.
+  DeviceBudgetSlot acquire(String feature, {DeviceLoad? load, bool latest = true}) {
+    final slot = DeviceBudgetSlot._(feature, load ?? _preset.loads[feature] ?? const DeviceLoad(share: 0, priority: 100), _tick());
+    if (latest) slot._touched = slot._order;
     _slots.add(slot);
     // Its first frame already shows the right mode; it has no listeners yet to tell.
     slot._mode = _share()[slot] ?? DeviceLoadMode.full;
@@ -103,8 +82,11 @@ class DeviceBudget extends ChangeNotifier {
   /// The running features and how each runs, for debugging and reports.
   Map<String, String> get report => {for (final slot in _slots) slot.feature: slot.value.name};
 
+  int _tick() => ++_next;
+
   void _release(DeviceBudgetSlot slot) {
     _slots.remove(slot);
+    _turns.removeWhere((_, turn) => identical(turn, slot));
     _share();
   }
 
@@ -124,9 +106,7 @@ class DeviceBudget extends ChangeNotifier {
   }
 
   Map<DeviceBudgetSlot, DeviceLoadMode> _share() {
-    final order = [..._slots]
-      // Highest priority first; between equals, whoever started first keeps its room.
-      ..sort((a, b) => a.load.priority != b.load.priority ? b.load.priority.compareTo(a.load.priority) : a._order.compareTo(b._order));
+    final order = _rank(_slots, _turns);
     final cap = capacity;
     var used = 0.0;
     final modes = <DeviceBudgetSlot, DeviceLoadMode>{};
@@ -167,6 +147,27 @@ class DeviceBudget extends ChangeNotifier {
     modes.forEach((slot, mode) {
       if (!slot._released) slot._set(mode);
     });
+    _keepRotating();
     notifyListeners();
+  }
+
+  // Runs only while some rotating member waits, at the shortest rotate of those waiting.
+  void _keepRotating() {
+    Duration? every;
+    for (final slot in _slots) {
+      final rotate = slot.load.rotate;
+      if (rotate == null || slot.value != DeviceLoadMode.skipped) continue;
+      if (every == null || rotate < every) every = rotate;
+    }
+    if (every == null) {
+      _rotation?.cancel();
+      _rotation = null;
+      return;
+    }
+    _rotation ??= Timer(every, () {
+      _rotation = null;
+      _rotate(_slots, _turns, _tick());
+      _share();
+    });
   }
 }

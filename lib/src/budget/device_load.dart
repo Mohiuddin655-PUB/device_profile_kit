@@ -32,7 +32,7 @@ enum DeviceLoadMode {
 /// goes first, and 100 is never skipped or cut back.
 class DeviceLoad {
   /// Creates a load. [reducedShare] defaults to half of [share]; 0 means the feature has no lighter version.
-  const DeviceLoad({required this.share, required this.priority, this.reducedShare, this.group})
+  const DeviceLoad({required this.share, required this.priority, this.reducedShare, this.group, this.rotate})
     : assert(share >= 0 && share <= 100, 'share is a percent'),
       assert(priority >= 0 && priority <= 100, 'priority is a percent');
 
@@ -47,6 +47,19 @@ class DeviceLoad {
 
   /// A group with a limit on how many may run at once, such as [DeviceGroups.video]; the rest are skipped.
   final String? group;
+
+  /// When set, members of its group that are skipped take turns: every [rotate] the one that waited longest
+  /// plays in place of an older one, so each item gets to play for a while.
+  final Duration? rotate;
+
+  /// A copy with the given fields changed.
+  DeviceLoad copyWith({double? share, double? priority, double? reducedShare}) => DeviceLoad(
+    share: share ?? this.share,
+    priority: priority ?? this.priority,
+    reducedShare: reducedShare ?? this.reducedShare,
+    group: group,
+    rotate: rotate,
+  );
 
   /// The share while reduced.
   double get lightShare => reducedShare ?? share / 2;

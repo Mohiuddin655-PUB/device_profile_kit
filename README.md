@@ -270,6 +270,31 @@ DeviceProfile.i.budget.report;               // {video_call: full, confetti: ski
 | Videos at once | 1 | 2 | 4 |
 | Sounds at once | 2 | 4 | 8 |
 
+### Lists and grids
+
+`DeviceBudgetItem` takes room only while on screen; its priority follows how much of it shows and how near
+the middle it is. The latest one picked in a group (a tap, or `acquire` with `latest: true`) always plays
+first, below only priority 100. With `rotate`, members left out take turns, so every item plays for a while.
+
+```dart
+const DeviceBudgetPreset(loads: {
+  'feed_video': DeviceLoad(share: 5, priority: 50, group: DeviceGroups.video, rotate: Duration(seconds: 8)),
+});
+
+GridView.builder(
+  itemBuilder: (context, i) => DeviceBudgetItem(
+    feature: 'feed_video',
+    builder: (context, mode, pick) => GestureDetector(
+      onTap: pick, // this one plays first now
+      child: mode == DeviceLoadMode.skipped ? Thumbnail(i) : VideoTile(i),
+    ),
+  ),
+);
+
+slot.update(priority: 80); // change a running slot's priority or share
+slot.bump();               // make it the latest of its group
+```
+
 ## Delegate
 
 The kit uses no packages, so anything that needs one goes through your delegate:

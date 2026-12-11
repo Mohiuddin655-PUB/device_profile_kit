@@ -1,3 +1,11 @@
+## 0.7.0
+
+* The latest picked member of a group plays first, below only priority 100 (`acquire(latest:)`, `slot.bump()`).
+* `slot.update(priority, share, reducedShare)`.
+* `DeviceLoad.rotate`: skipped members of a group take turns, the longest waiting first.
+* `DeviceBudgetItem` for lists and grids: room only while on screen, priority from how much shows and how near
+  the middle, `pick` on tap.
+
 ## 0.6.0
 
 * Battery, network and accessibility listeners start natively only when the app needs them and
