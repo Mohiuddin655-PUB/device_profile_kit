@@ -1,0 +1,14 @@
+/// Error codes passed to `DeviceProfileDelegate.onError`.
+abstract final class DeviceProfileErrors {
+  /// Reading the specs failed; the profile fell back to the mid tier.
+  static const String specsFailed = 'device_profile/specs_failed';
+
+  /// Reading the specs took too long; the profile fell back to the mid tier.
+  static const String specsTimeout = 'device_profile/specs_timeout';
+
+  /// The live signals stream failed; the profile keeps its last state.
+  static const String signalsFailed = 'device_profile/signals_failed';
+
+  /// The delegate's own code threw; its answer was ignored.
+  static const String delegateFailed = 'device_profile/delegate_failed';
+}

@@ -1,0 +1,116 @@
+import 'device_enums.dart';
+import 'device_specs.dart';
+
+/// One immutable snapshot of what the device should use right now.
+class DeviceProfileState {
+  /// Creates a snapshot.
+  const DeviceProfileState({
+    this.specs = const DeviceSpecs(),
+    this.baseTier = DeviceTier.mid,
+    this.tier = DeviceTier.mid,
+    this.motion = MotionLevel.full,
+    this.blur = true,
+    this.shaders = false,
+    this.particles = true,
+    this.autoplayVideo = true,
+    this.decorativeMotion = true,
+    this.imageCacheBytes = 100 * 1024 * 1024,
+    this.imageCacheCount = 600,
+    this.diskCacheBytes = 250 * 1024 * 1024,
+    this.listCacheExtent = 500,
+    this.lowStorage = false,
+  });
+
+  /// The specs this snapshot was made from.
+  final DeviceSpecs specs;
+
+  /// The tier from the specs (or the delegate's forced tier), before live drops.
+  final DeviceTier baseTier;
+
+  /// The tier in use after thermal, memory and jank drops.
+  final DeviceTier tier;
+
+  /// How much motion to use.
+  final MotionLevel motion;
+
+  /// Whether blur is allowed.
+  final bool blur;
+
+  /// Whether shaders are allowed.
+  final bool shaders;
+
+  /// Whether particle effects are allowed.
+  final bool particles;
+
+  /// Whether videos may start without a tap.
+  final bool autoplayVideo;
+
+  /// Whether purely decorative motion is allowed.
+  final bool decorativeMotion;
+
+  /// Image memory cache size in bytes.
+  final int imageCacheBytes;
+
+  /// Image memory cache entry count.
+  final int imageCacheCount;
+
+  /// Disk cache size in bytes.
+  final int diskCacheBytes;
+
+  /// List preload distance in logical pixels (`cacheExtent`).
+  final double listCacheExtent;
+
+  /// Free disk space is low, so the disk cache was shrunk.
+  final bool lowStorage;
+
+  /// Whether [feature] may be shown.
+  bool allows(DeviceFeature feature) => switch (feature) {
+    DeviceFeature.blur => blur,
+    DeviceFeature.shaders => shaders,
+    DeviceFeature.particles => particles,
+    DeviceFeature.autoplayVideo => autoplayVideo,
+    DeviceFeature.decorativeMotion => decorativeMotion,
+  };
+
+  /// [duration] as this snapshot allows it: zero when motion is off.
+  Duration motionDuration(Duration duration) => motion == MotionLevel.off ? Duration.zero : duration;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DeviceProfileState &&
+      identical(other.specs, specs) &&
+      other.baseTier == baseTier &&
+      other.tier == tier &&
+      other.motion == motion &&
+      other.blur == blur &&
+      other.shaders == shaders &&
+      other.particles == particles &&
+      other.autoplayVideo == autoplayVideo &&
+      other.decorativeMotion == decorativeMotion &&
+      other.imageCacheBytes == imageCacheBytes &&
+      other.imageCacheCount == imageCacheCount &&
+      other.diskCacheBytes == diskCacheBytes &&
+      other.listCacheExtent == listCacheExtent &&
+      other.lowStorage == lowStorage;
+
+  @override
+  int get hashCode => Object.hash(
+    specs,
+    baseTier,
+    tier,
+    motion,
+    blur,
+    shaders,
+    particles,
+    autoplayVideo,
+    decorativeMotion,
+    imageCacheBytes,
+    imageCacheCount,
+    diskCacheBytes,
+    listCacheExtent,
+    lowStorage,
+  );
+
+  @override
+  String toString() => 'DeviceProfileState(tier ${tier.name} from ${baseTier.name}, motion ${motion.name})';
+}

@@ -1,0 +1,28 @@
+name: device_profile_kit
+description: "Reads the device's capability natively, sorts it into a low, mid or high tier, watches live conditions (thermal, power save, reduce motion, memory, jank) and gives one profile for animations, heavy effects, video autoplay and cache sizes on Android and iOS."
+version: 0.1.0
+homepage: https://github.com/Mohiuddin655-PUB/device_profile_kit
+repository: https://github.com/Mohiuddin655-PUB/device_profile_kit
+issue_tracker: https://github.com/Mohiuddin655-PUB/device_profile_kit/issues
+
+environment:
+  sdk: ^3.13.2
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: dev.deviceprofilekit.device_profile_kit
+        pluginClass: DeviceProfileKitPlugin
+      ios:
+        pluginClass: DeviceProfileKitPlugin
