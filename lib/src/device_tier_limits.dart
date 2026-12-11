@@ -3,9 +3,9 @@ import 'device_enums.dart';
 const int _mb = 1024 * 1024;
 
 /// What one [DeviceTier] may use before live conditions are applied.
-class DeviceTierBudget {
+class DeviceTierLimits {
   /// Creates a budget.
-  const DeviceTierBudget({
+  const DeviceTierLimits({
     required this.motion,
     required this.blur,
     required this.shaders,
@@ -19,7 +19,7 @@ class DeviceTierBudget {
   });
 
   /// Default budget for [DeviceTier.low].
-  static const DeviceTierBudget low = DeviceTierBudget(
+  static const DeviceTierLimits low = DeviceTierLimits(
     motion: MotionLevel.reduced,
     blur: false,
     shaders: false,
@@ -33,7 +33,7 @@ class DeviceTierBudget {
   );
 
   /// Default budget for [DeviceTier.mid].
-  static const DeviceTierBudget mid = DeviceTierBudget(
+  static const DeviceTierLimits mid = DeviceTierLimits(
     motion: MotionLevel.full,
     blur: true,
     shaders: false,
@@ -47,7 +47,7 @@ class DeviceTierBudget {
   );
 
   /// Default budget for [DeviceTier.high].
-  static const DeviceTierBudget high = DeviceTierBudget(
+  static const DeviceTierLimits high = DeviceTierLimits(
     motion: MotionLevel.full,
     blur: true,
     shaders: true,
@@ -90,3 +90,7 @@ class DeviceTierBudget {
   /// List preload distance in logical pixels (`cacheExtent`).
   final double listCacheExtent;
 }
+
+/// The old name of [DeviceTierLimits], kept so apps written for 0.x still build.
+@Deprecated('Use DeviceTierLimits; it was renamed so it is not confused with the load budget (DeviceBudget).')
+typedef DeviceTierBudget = DeviceTierLimits;

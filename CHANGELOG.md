@@ -1,3 +1,14 @@
+## 1.0.0
+
+* The public API is stable from here on: a change that breaks it raises the major version (semantic versioning).
+* `DeviceTierBudget` is now `DeviceTierLimits`, so it is not confused with the load budget; the old name still
+  works and is marked deprecated.
+* `JankMonitor` is internal now; configure it through `JankConfig`.
+* The iOS simulator reports the simulated iPhone's model.
+* CI checks format, analysis and tests and builds Android and iOS on every push; pub.dev score 160/160.
+* Checked on an Android emulator (4 GB, Android 17: mid), a 2 GB 2-core Android 9 emulator (low) and the
+  iOS simulator (high).
+
 ## 0.7.1
 
 * Unit and widget tests for the tier rules, the policy, motion rules, rules and keys, the load budget

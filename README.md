@@ -320,7 +320,7 @@ After remote config loads, call `DeviceProfile.i.refreshForcedTier()`.
 ## Tuning
 
 `init` takes `DeviceTierRules` (tier thresholds), `DeviceProfilePolicy` (what each tier may use,
-via `DeviceTierBudget`, plus thermal and storage rules), `JankConfig`, `MotionRules`,
+via `DeviceTierLimits`, plus thermal and storage rules), `JankConfig`, `MotionRules`,
 `MediaPreset`, `NetworkPreset`, `featureRules`, `keys`, `specsTimeout`, `maxMemoryDrops`,
 `memoryRecovery` and `refreshEvery`.
 
@@ -331,3 +331,9 @@ watched in profile and release builds after a 5 s warm-up, only while the app is
 steady slow frames drop a tier (at most twice, 30 s apart) and 10 smooth windows in a row step
 it back up while drops are left. Free disk, RAM, battery and network are read again on resume
 at most once a minute, or with `DeviceProfile.i.refreshSpecs()`.
+
+## Versioning
+
+From 1.0.0 the kit follows semantic versioning: a minor version adds, a major version breaks. Renamed APIs keep
+their old name, marked `@Deprecated`, until the next major version. `DeviceProfileReason` may get new values in
+a minor version, so give an exhaustive `switch` on it a default branch.

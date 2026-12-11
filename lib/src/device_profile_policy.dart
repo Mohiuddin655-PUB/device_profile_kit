@@ -2,7 +2,7 @@ import 'device_enums.dart';
 import 'device_live_state.dart';
 import 'device_profile_state.dart';
 import 'device_specs.dart';
-import 'device_tier_budget.dart';
+import 'device_tier_limits.dart';
 import 'rules/device_override.dart';
 import 'rules/device_rule.dart';
 
@@ -10,9 +10,9 @@ import 'rules/device_rule.dart';
 class DeviceProfilePolicy {
   /// Creates a policy; the defaults suit most apps.
   const DeviceProfilePolicy({
-    this.low = DeviceTierBudget.low,
-    this.mid = DeviceTierBudget.mid,
-    this.high = DeviceTierBudget.high,
+    this.low = DeviceTierLimits.low,
+    this.mid = DeviceTierLimits.mid,
+    this.high = DeviceTierLimits.high,
     this.lowStorageFreeBytes = 1536 * 1024 * 1024,
     this.lowStorageFreeRatio = 0.05,
     this.lowStorageDiskCacheBytes = 50 * 1024 * 1024,
@@ -21,13 +21,13 @@ class DeviceProfilePolicy {
   });
 
   /// Budget for [DeviceTier.low].
-  final DeviceTierBudget low;
+  final DeviceTierLimits low;
 
   /// Budget for [DeviceTier.mid].
-  final DeviceTierBudget mid;
+  final DeviceTierLimits mid;
 
   /// Budget for [DeviceTier.high].
-  final DeviceTierBudget high;
+  final DeviceTierLimits high;
 
   /// Free disk below this many bytes counts as low storage.
   final int lowStorageFreeBytes;
@@ -45,7 +45,7 @@ class DeviceProfilePolicy {
   final int criticalThermalSteps;
 
   /// The budget for [tier].
-  DeviceTierBudget budgetFor(DeviceTier tier) => switch (tier) {
+  DeviceTierLimits budgetFor(DeviceTier tier) => switch (tier) {
     DeviceTier.low => low,
     DeviceTier.mid => mid,
     DeviceTier.high => high,
