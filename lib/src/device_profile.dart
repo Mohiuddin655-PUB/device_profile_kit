@@ -8,6 +8,7 @@ import 'device_profile_state.dart';
 import 'device_specs.dart';
 import 'device_tier_rules.dart';
 import 'jank_monitor.dart';
+import 'motion_rules.dart';
 
 /// The app's one entry point: `DeviceProfile.i`.
 ///
@@ -23,6 +24,7 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   final ValueNotifier<DeviceProfileState> _state = ValueNotifier<DeviceProfileState>(const DeviceProfileState());
   DeviceProfileEngine? _engine;
   Future<void>? _starting;
+  MotionRules _motionRules = const MotionRules();
 
   /// Reads the device and starts watching it. Calls after the first return
   /// the same future until [dispose]. Needs the Flutter binding initialised.
@@ -32,8 +34,10 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
     DeviceProfilePolicy policy = const DeviceProfilePolicy(),
     JankConfig jank = const JankConfig(),
     Duration specsTimeout = const Duration(seconds: 3),
+    MotionRules motionRules = const MotionRules(),
     int maxMemoryDrops = 1,
   }) {
+    _motionRules = motionRules;
     return _starting ??= _start(
       DeviceProfileEngine(
         delegate: delegate,
@@ -94,6 +98,15 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
 
   /// [duration] as the profile allows it: zero when motion is off.
   Duration motionDuration(Duration duration) => value.motionDuration(duration);
+
+  /// The rules that give each [MotionClass] its [MotionMode].
+  MotionRules get motionRules => _motionRules;
+
+  /// How an animation of [kind] runs right now.
+  MotionMode motionFor(MotionClass kind) => _motionRules.modeFor(kind, value);
+
+  /// [duration] for an animation of [kind]: zero when still, shorter when a reduced essential or feedback one.
+  Duration motionDurationFor(MotionClass kind, Duration duration) => _motionRules.durationFor(kind, duration, value);
 
   /// Image memory cache size in bytes.
   int get imageCacheBytes => value.imageCacheBytes;

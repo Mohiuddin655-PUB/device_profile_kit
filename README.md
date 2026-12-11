@@ -48,6 +48,39 @@ DeviceFeatureGate(
 );
 ```
 
+## Animations
+
+Give each animation a `MotionClass` by what it is for; the tier, battery saver, heat and the
+phone's motion setting then decide its `MotionMode` (`still`, `reduced` or `full`):
+
+| Class | For | low | mid | high |
+|---|---|---|---|---|
+| `essential` | page, sheet, tab changes | reduced (shorter) | full | full |
+| `feedback` | press, ripple, toggle | full | full | full |
+| `decorative` | looks only | still | full | full |
+| `ambient` | loops on its own | still | reduced (30 fps) | full |
+| `heavy` | blur, shaders, particles, Lottie | still | reduced (30 fps) | full |
+
+Animations off or reduce motion on the phone makes every class still. Battery saver or a hot phone
+stops decorative and ambient motion and cuts heavy motion back.
+
+```dart
+// Swap the animated widget for its still look.
+MotionGate(kind: MotionClass.ambient, still: const BackgroundStill(), child: const BackgroundWaves());
+
+// Drive your own animation: play / loop instead of forward / repeat.
+final waves = MotionController(kind: MotionClass.decorative, vsync: this, duration: const Duration(seconds: 4));
+waves.loop(reverse: true); // rests on its end while still, starts again by itself when allowed
+
+// Build per mode, such as fewer particles when reduced.
+MotionBuilder(kind: MotionClass.heavy, builder: (context, mode) => Confetti(count: mode == MotionMode.full ? 120 : 40));
+
+// Durations for implicit animations.
+DeviceProfile.i.motionDurationFor(MotionClass.essential, const Duration(milliseconds: 300));
+```
+
+Change the table with `DeviceProfile.i.init(motionRules: MotionRules(low: {...}))`.
+
 ## Delegate
 
 The kit uses no packages, so anything that needs one goes through your delegate:

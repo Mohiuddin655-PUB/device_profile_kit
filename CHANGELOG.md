@@ -1,3 +1,11 @@
+## 0.2.0
+
+* `MotionClass` (essential, feedback, decorative, ambient, heavy) and `MotionMode` (still, reduced, full),
+  set per tier by configurable `MotionRules` and cut further by battery saver, heat and reduce motion.
+* `MotionController`: an `AnimationController` that rests while still, starts again by itself when allowed,
+  runs shorter or repaints at 30 fps when reduced.
+* `MotionGate` and `MotionBuilder` widgets; `DeviceProfile.i.motionFor` and `motionDurationFor`.
+
 ## 0.1.0
 
 * Reads device specs natively on Android (RAM, low-RAM flag, heap limit, CPU cores and clock,

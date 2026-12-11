@@ -14,3 +14,6 @@ export 'src/device_specs.dart';
 export 'src/device_tier_budget.dart';
 export 'src/device_tier_rules.dart';
 export 'src/jank_monitor.dart';
+export 'src/motion_controller.dart';
+export 'src/motion_rules.dart';
+export 'src/motion_widgets.dart';

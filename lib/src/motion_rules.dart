@@ -1,0 +1,107 @@
+import 'device_enums.dart';
+import 'device_profile_state.dart';
+
+/// What an animation is for, which decides how early it gives way on a weak or busy device.
+enum MotionClass {
+  /// Tells the user what happened: a page, sheet or tab change.
+  essential,
+
+  /// Answers a touch: press, ripple, toggle.
+  feedback,
+
+  /// Only for looks: a wave, glow or card decoration.
+  decorative,
+
+  /// Runs on its own in a loop: an animated background or a shimmer.
+  ambient,
+
+  /// Costly to draw: blur, shaders, particles, Lottie.
+  heavy,
+}
+
+/// How an animation of a [MotionClass] runs right now, from least to most.
+enum MotionMode {
+  /// Does not move; shows its still frame.
+  still,
+
+  /// Moves, but less: shorter, or fewer frames and elements.
+  reduced,
+
+  /// Moves as designed.
+  full,
+}
+
+/// Which [MotionMode] each [MotionClass] gets on each tier.
+class MotionRules {
+  /// Creates rules; the defaults suit most apps.
+  const MotionRules({
+    this.low = const {
+      MotionClass.essential: MotionMode.reduced,
+      MotionClass.feedback: MotionMode.full,
+      MotionClass.decorative: MotionMode.still,
+      MotionClass.ambient: MotionMode.still,
+      MotionClass.heavy: MotionMode.still,
+    },
+    this.mid = const {
+      MotionClass.essential: MotionMode.full,
+      MotionClass.feedback: MotionMode.full,
+      MotionClass.decorative: MotionMode.full,
+      MotionClass.ambient: MotionMode.reduced,
+      MotionClass.heavy: MotionMode.reduced,
+    },
+    this.high = const {
+      MotionClass.essential: MotionMode.full,
+      MotionClass.feedback: MotionMode.full,
+      MotionClass.decorative: MotionMode.full,
+      MotionClass.ambient: MotionMode.full,
+      MotionClass.heavy: MotionMode.full,
+    },
+    this.reducedDurationFactor = 0.5,
+    this.reducedFps = 30,
+  });
+
+  /// Modes on [DeviceTier.low]; a class left out is [MotionMode.full].
+  final Map<MotionClass, MotionMode> low;
+
+  /// Modes on [DeviceTier.mid]; a class left out is [MotionMode.full].
+  final Map<MotionClass, MotionMode> mid;
+
+  /// Modes on [DeviceTier.high]; a class left out is [MotionMode.full].
+  final Map<MotionClass, MotionMode> high;
+
+  /// How much shorter a [MotionMode.reduced] essential or feedback animation runs.
+  final double reducedDurationFactor;
+
+  /// The most frames a second a [MotionMode.reduced] ambient or heavy animation repaints.
+  final int reducedFps;
+
+  /// The mode of [kind] under [state].
+  MotionMode modeFor(MotionClass kind, DeviceProfileState state) {
+    // The phone's own "remove animations" or reduce motion wins over everything.
+    if (state.motion == MotionLevel.off) return MotionMode.still;
+    final table = switch (state.tier) {
+      DeviceTier.low => low,
+      DeviceTier.mid => mid,
+      DeviceTier.high => high,
+    };
+    final mode = table[kind] ?? MotionMode.full;
+    if (state.motion == MotionLevel.full) return mode;
+    // Battery saver or a hot phone: looks-only motion stops, costly motion is cut back.
+    return switch (kind) {
+      MotionClass.decorative || MotionClass.ambient => MotionMode.still,
+      MotionClass.heavy => mode == MotionMode.full ? MotionMode.reduced : mode,
+      MotionClass.essential || MotionClass.feedback => mode,
+    };
+  }
+
+  /// [duration] for [kind] under [state]: zero when still, shorter when a reduced essential or feedback animation.
+  Duration durationFor(MotionClass kind, Duration duration, DeviceProfileState state) {
+    final mode = modeFor(kind, state);
+    if (mode == MotionMode.still) return Duration.zero;
+    if (mode == MotionMode.full || !shortensWhenReduced(kind)) return duration;
+    return duration * reducedDurationFactor;
+  }
+
+  /// Whether [kind] runs shorter when reduced; the others repaint less often instead.
+  static bool shortensWhenReduced(MotionClass kind) => kind == MotionClass.essential || kind == MotionClass.feedback;
+}
