@@ -14,35 +14,35 @@ import 'signals/device_connection.dart';
     DeviceProfileKeys.reduceMotion when value is bool => (live: live.copyWith(reduceMotion: value), reason: DeviceProfileReason.motion),
     DeviceProfileKeys.animationScale when value is num => (live: live.copyWith(animationScale: value.toDouble()), reason: DeviceProfileReason.motion),
     DeviceProfileKeys.batteryLevel when value is num => (
-      live: live.copyWith(battery: live.battery.copyWith(level: value.toDouble())),
+      live: live.copyWith(battery: peekBattery(live).copyWith(level: value.toDouble())),
       reason: DeviceProfileReason.battery,
     ),
     DeviceProfileKeys.charging when value is bool => (
-      live: live.copyWith(battery: live.battery.copyWith(charging: value)),
+      live: live.copyWith(battery: peekBattery(live).copyWith(charging: value)),
       reason: DeviceProfileReason.battery,
     ),
     DeviceProfileKeys.networkType when value is String => (
-      live: live.copyWith(connection: live.connection.copyWith(type: DeviceConnectionType.fromKey(value))),
+      live: live.copyWith(connection: peekConnection(live).copyWith(type: DeviceConnectionType.fromKey(value))),
       reason: DeviceProfileReason.network,
     ),
     DeviceProfileKeys.metered when value is bool => (
-      live: live.copyWith(connection: live.connection.copyWith(metered: value)),
+      live: live.copyWith(connection: peekConnection(live).copyWith(metered: value)),
       reason: DeviceProfileReason.network,
     ),
     DeviceProfileKeys.dataSaver when value is bool => (
-      live: live.copyWith(connection: live.connection.copyWith(dataSaver: value)),
+      live: live.copyWith(connection: peekConnection(live).copyWith(dataSaver: value)),
       reason: DeviceProfileReason.network,
     ),
     DeviceProfileKeys.boldText when value is bool => (
-      live: live.copyWith(accessibility: live.accessibility.copyWith(boldText: value)),
+      live: live.copyWith(accessibility: peekAccessibility(live).copyWith(boldText: value)),
       reason: DeviceProfileReason.accessibility,
     ),
     DeviceProfileKeys.highContrast when value is bool => (
-      live: live.copyWith(accessibility: live.accessibility.copyWith(highContrast: value)),
+      live: live.copyWith(accessibility: peekAccessibility(live).copyWith(highContrast: value)),
       reason: DeviceProfileReason.accessibility,
     ),
     DeviceProfileKeys.fontScale when value is num => (
-      live: live.copyWith(accessibility: live.accessibility.copyWith(fontScale: value.toDouble())),
+      live: live.copyWith(accessibility: peekAccessibility(live).copyWith(fontScale: value.toDouble())),
       reason: DeviceProfileReason.accessibility,
     ),
     _ => null,

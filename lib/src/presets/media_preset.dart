@@ -42,6 +42,8 @@ class MediaBudget {
 
 /// Media sizes per tier, cut back by saving conditions. Copy and change it:
 /// `MediaPreset(low: MediaPreset.lowBudget.copyWith(prefetchCount: 0))`.
+/// Resolving it keeps the network signals live, and battery too while
+/// [autoplayRule] turns off on low battery.
 class MediaPreset implements DeviceResolver<MediaBudget> {
   /// Creates a preset; the defaults suit most apps.
   const MediaPreset({

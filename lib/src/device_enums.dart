@@ -1,3 +1,5 @@
+import '../keys/device_profile_keys.dart';
+
 /// How capable the device is, from weakest to strongest.
 enum DeviceTier {
   /// Weak devices: keep the UI light.
@@ -106,4 +108,25 @@ enum DeviceProfileReason {
 
   /// The drifting specs (free disk, available RAM, battery, network) were read again.
   refresh,
+}
+
+/// Live listeners that run natively only while something in the app uses them.
+///
+/// Thermal, power save, reduce motion and memory pressure always run, because
+/// the tier depends on them. A group that is not watched keeps the values read
+/// at init and on each resume refresh: a snapshot, not live.
+enum DeviceSignalGroup {
+  /// Battery level and charging.
+  battery(DeviceProfileKeys.groupBattery),
+
+  /// Network type, metered and Data Saver.
+  network(DeviceProfileKeys.groupNetwork),
+
+  /// Bold text, high contrast and font scale.
+  accessibility(DeviceProfileKeys.groupAccessibility);
+
+  const DeviceSignalGroup(this.key);
+
+  /// The name the native side knows the group by.
+  final String key;
 }

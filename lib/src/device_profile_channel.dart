@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../keys/device_profile_keys.dart';
+import 'device_enums.dart';
 import 'device_specs.dart';
 
 /// One live condition change from the native side.
@@ -47,6 +48,10 @@ class DeviceProfileChannel {
     return map ?? const <Object?, Object?>{};
   }
 
-  /// Live condition changes; listening starts the native observers.
+  /// Runs the native listeners of [groups] and stops the other groups'.
+  Future<void> watchGroups(Set<DeviceSignalGroup> groups) =>
+      _method.invokeMethod<void>(DeviceProfileKeys.watchGroupsMethod, [for (final group in groups) group.key]);
+
+  /// Live condition changes; listening starts the core native observers.
   Stream<DeviceSignal> signals() => _signals.receiveBroadcastStream().map(DeviceSignal.fromEvent).where((s) => s != null).cast<DeviceSignal>();
 }

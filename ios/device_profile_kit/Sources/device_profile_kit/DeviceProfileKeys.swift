@@ -4,6 +4,11 @@ enum DeviceProfileKeys {
   static let signalsChannel = "dev.deviceprofilekit/device_profile_kit/signals"
   static let specsMethod = "specs"
   static let refreshMethod = "refresh"
+  static let watchGroupsMethod = "watchGroups"
+
+  static let groupBattery = "battery"
+  static let groupNetwork = "network"
+  static let groupAccessibility = "accessibility"
 
   static let platform = "platform"
   static let sdkInt = "sdkInt"

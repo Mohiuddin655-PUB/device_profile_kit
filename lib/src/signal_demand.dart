@@ -1,0 +1,99 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../error_codes/device_profile_errors.dart';
+import 'device_enums.dart';
+import 'device_profile_channel.dart';
+
+/// Which live listener groups the app needs, kept in step with the native side.
+///
+/// Auto demand (rules, presets, budget and reads of `DeviceLiveState`) stays
+/// for the session: a read that happened once is likely to happen again, and
+/// stopping a listener the next frame needs would only churn. Explicit demand
+/// from `watch` is the only kind `unwatch` takes back.
+class SignalDemand {
+  SignalDemand._();
+
+  /// The single instance.
+  static final SignalDemand i = SignalDemand._();
+
+  final Set<DeviceSignalGroup> _auto = {};
+  final Set<DeviceSignalGroup> _explicit = {};
+  DeviceProfileChannel? _channel;
+  void Function(String code, Object error, StackTrace stack)? _onError;
+
+  // What the native side runs now; null when unknown, such as after a restart.
+  Set<DeviceSignalGroup>? _sent;
+  bool _scheduled = false;
+
+  /// The groups wanted now, from both kinds of demand.
+  Set<DeviceSignalGroup> get wanted => {..._auto, ..._explicit};
+
+  /// Notes that kit code uses [group]; cheap enough for every build.
+  void auto(DeviceSignalGroup group) {
+    if (_auto.contains(group)) return;
+    _auto.add(group);
+    _schedule();
+  }
+
+  /// Notes that the app asked for [groups] by name.
+  void watch(Set<DeviceSignalGroup> groups) {
+    if (_explicit.containsAll(groups)) return;
+    _explicit.addAll(groups);
+    _schedule();
+  }
+
+  /// Takes back the app's own ask for [groups]; auto demand stays.
+  void unwatch(Set<DeviceSignalGroup> groups) {
+    final before = _explicit.length;
+    _explicit.removeAll(groups);
+    if (_explicit.length != before) _schedule();
+  }
+
+  /// Starts sending to [channel]; the native side's set is unknown, so the
+  /// wanted set goes out once even when empty, to clear what an earlier run left.
+  void attach(DeviceProfileChannel channel, void Function(String code, Object error, StackTrace stack) onError) {
+    _channel = channel;
+    _onError = onError;
+    _sent = null;
+    _schedule();
+  }
+
+  /// Stops sending; the demand itself is kept for a later init.
+  void detach() {
+    _channel = null;
+    _onError = null;
+    _sent = null;
+  }
+
+  // Many reads land in one build; one message per microtask is enough.
+  void _schedule() {
+    if (_scheduled || _channel == null) return;
+    _scheduled = true;
+    scheduleMicrotask(_flush);
+  }
+
+  void _flush() {
+    _scheduled = false;
+    final channel = _channel;
+    if (channel == null) return;
+    final next = wanted;
+    final sent = _sent;
+    if (sent != null && setEquals(sent, next)) return;
+    _sent = next;
+    unawaited(channel.watchGroups(next).catchError(_failed));
+  }
+
+  void _failed(Object error, StackTrace stack) {
+    // Unknown again, so the next change sends the full set.
+    _sent = null;
+    if (error is MissingPluginException) return;
+    try {
+      _onError?.call(DeviceProfileErrors.watchFailed, error, stack);
+    } on Object {
+      // The delegate's error hook failing must not take the kit down with it.
+    }
+  }
+}

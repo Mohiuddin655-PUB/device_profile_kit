@@ -1,3 +1,15 @@
+## 0.6.0
+
+* Battery, network and accessibility listeners start natively only when the app needs them and
+  stay on for the session; thermal, battery saver, reduce motion and memory pressure still run
+  from `init`. A group starts from a `DeviceRule` that uses it, the network and media presets,
+  the budget's low battery and data saver cuts, or reading `DeviceLiveState.battery`,
+  `.connection` or `.accessibility`. An unwatched group keeps its init and resume values.
+* `DeviceSignalGroup`, `DeviceProfile.i.watch(...)`, `unwatch(...)` and `watchedGroups`.
+* New `watchGroups` native method and `DeviceProfileErrors.watchFailed`.
+* iOS: the network path monitor and battery monitoring run only while watched; a one-off read
+  uses a short-lived monitor.
+
 ## 0.5.0
 
 * `DeviceBudget` (`DeviceProfile.i.budget`): features that run at the same time share the device by percent.

@@ -1,5 +1,7 @@
 import '../device_enums.dart';
+import '../device_live_state.dart';
 import '../device_profile_state.dart';
+import '../signal_demand.dart';
 import '../rules/device_value.dart';
 
 /// Group names the kit knows a default limit for.
@@ -97,7 +99,8 @@ class DeviceBudgetPreset {
   final double dataSaverCut;
 
   /// What the device can carry now, in percent of the strongest phone. Heat and memory
-  /// pressure already lower the tier, so they count through it.
+  /// pressure already lower the tier, so they count through it. A cut above 0 keeps
+  /// its signal live (low battery: battery, data saver: network); a cut of 0 starts nothing.
   double capacityFor(DeviceProfileState state) {
     final live = state.live;
     var capacity = switch (state.tier) {
@@ -106,9 +109,15 @@ class DeviceBudgetPreset {
       DeviceTier.high => highCapacity,
     };
     if (live.powerSave) capacity -= powerSaveCut;
-    final battery = live.battery;
-    if (battery.known && !battery.charging && battery.level < lowBatteryLevel) capacity -= lowBatteryCut;
-    if (live.connection.dataSaver) capacity -= dataSaverCut;
+    if (lowBatteryCut > 0) {
+      SignalDemand.i.auto(DeviceSignalGroup.battery);
+      final battery = peekBattery(live);
+      if (battery.known && !battery.charging && battery.level < lowBatteryLevel) capacity -= lowBatteryCut;
+    }
+    if (dataSaverCut > 0) {
+      SignalDemand.i.auto(DeviceSignalGroup.network);
+      if (peekConnection(live).dataSaver) capacity -= dataSaverCut;
+    }
     return capacity < 0 ? 0 : capacity;
   }
 }

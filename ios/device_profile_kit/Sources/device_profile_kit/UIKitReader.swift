@@ -11,12 +11,15 @@ enum UIKitReader {
     return values
   }
 
-  // The level is -1 until monitoring is on (and always on the simulator).
+  // The level is -1 until monitoring is on (and always on the simulator). Monitoring is put back
+  // as it was, so a one-off read doesn't leave it on while the battery group isn't watched.
   static func battery() -> [String: Any] {
     let device = UIDevice.current
-    if !device.isBatteryMonitoringEnabled { device.isBatteryMonitoringEnabled = true }
+    let wasMonitoring = device.isBatteryMonitoringEnabled
+    if !wasMonitoring { device.isBatteryMonitoringEnabled = true }
     let level = device.batteryLevel
     let state = device.batteryState
+    if !wasMonitoring { device.isBatteryMonitoringEnabled = false }
     return [
       DeviceProfileKeys.batteryLevel: level < 0 ? -1.0 : (Double(level) * 20).rounded() / 20,
       DeviceProfileKeys.charging: state == .charging || state == .full,

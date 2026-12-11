@@ -15,6 +15,19 @@ abstract final class DeviceProfileKeys {
   /// (available RAM, free disk, battery, network).
   static const String refreshMethod = 'refresh';
 
+  /// Method that takes a list of `group*` values, starts their live
+  /// listeners and stops the others.
+  static const String watchGroupsMethod = 'watchGroups';
+
+  /// Live listener group: battery level and charging.
+  static const String groupBattery = 'battery';
+
+  /// Live listener group: network type, metered and Data Saver.
+  static const String groupNetwork = 'network';
+
+  /// Live listener group: bold text, high contrast and font scale.
+  static const String groupAccessibility = 'accessibility';
+
   /// Spec map key: `android` or `ios`.
   static const String platform = 'platform';
 

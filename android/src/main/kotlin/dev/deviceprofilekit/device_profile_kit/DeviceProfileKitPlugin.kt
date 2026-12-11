@@ -36,6 +36,12 @@ class DeviceProfileKitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == DeviceProfileKeys.WATCH_GROUPS_METHOD) {
+            val keys = (call.arguments as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+            runCatching { signals?.watchGroups(keys) }
+            result.success(null)
+            return
+        }
         val refresh = when (call.method) {
             DeviceProfileKeys.SPECS_METHOD -> false
             DeviceProfileKeys.REFRESH_METHOD -> true

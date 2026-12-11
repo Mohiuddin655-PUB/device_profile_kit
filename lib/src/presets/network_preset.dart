@@ -27,7 +27,8 @@ class NetworkBudget {
 }
 
 /// Network sizes per tier, cut back on metered, Data Saver and offline. Copy
-/// and change it: `NetworkPreset(prefetchOnMetered: false)`.
+/// and change it: `NetworkPreset(prefetchOnMetered: false)`. Resolving it
+/// keeps the network signals live.
 class NetworkPreset implements DeviceResolver<NetworkBudget> {
   /// Creates a preset; the defaults suit most apps.
   const NetworkPreset({

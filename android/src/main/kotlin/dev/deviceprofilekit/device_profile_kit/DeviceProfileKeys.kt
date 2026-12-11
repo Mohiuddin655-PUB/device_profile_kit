@@ -6,6 +6,11 @@ internal object DeviceProfileKeys {
     const val SIGNALS_CHANNEL = "dev.deviceprofilekit/device_profile_kit/signals"
     const val SPECS_METHOD = "specs"
     const val REFRESH_METHOD = "refresh"
+    const val WATCH_GROUPS_METHOD = "watchGroups"
+
+    const val GROUP_BATTERY = "battery"
+    const val GROUP_NETWORK = "network"
+    const val GROUP_ACCESSIBILITY = "accessibility"
 
     const val PLATFORM = "platform"
     const val SDK_INT = "sdkInt"

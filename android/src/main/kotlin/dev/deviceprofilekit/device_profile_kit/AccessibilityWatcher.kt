@@ -12,18 +12,23 @@ internal class AccessibilityWatcher(private val context: Context, private val ha
     private var callbacks: ComponentCallbacks? = null
     private var contrastObserver: ContentObserver? = null
 
+    // The values are sent at once: the group may start long after init, and resume refreshes don't read them.
     override fun start(send: Send) {
         runCatching { startConfiguration(send) }
         runCatching { startContrast(send) }
+        runCatching { sendConfiguration(send, context.resources.configuration) }
+        runCatching { send(DeviceProfileKeys.HIGH_CONTRAST, reader.highContrast()) }
+    }
+
+    private fun sendConfiguration(send: Send, config: Configuration) {
+        send(DeviceProfileKeys.FONT_SCALE, config.fontScale.toDouble())
+        send(DeviceProfileKeys.BOLD_TEXT, AccessibilityReader.boldText(config))
     }
 
     // Font scale and bold text both arrive as a configuration change.
     private fun startConfiguration(send: Send) {
         val configuration = object : ComponentCallbacks {
-            override fun onConfigurationChanged(newConfig: Configuration) {
-                send(DeviceProfileKeys.FONT_SCALE, newConfig.fontScale.toDouble())
-                send(DeviceProfileKeys.BOLD_TEXT, AccessibilityReader.boldText(newConfig))
-            }
+            override fun onConfigurationChanged(newConfig: Configuration) = sendConfiguration(send, newConfig)
 
             @Deprecated("Kept for API levels that still call it")
             override fun onLowMemory() {}

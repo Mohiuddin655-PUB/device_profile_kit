@@ -30,7 +30,7 @@ Map<String, Object?> liveStateToJson(DeviceLiveState live) => {
   DeviceProfileKeys.animationScale: live.animationScale,
   DeviceProfileJsonKeys.memoryDrops: live.memoryDrops,
   DeviceProfileJsonKeys.jankDrops: live.jankDrops,
-  ...live.battery.toJson(),
-  ...live.connection.toJson(),
-  ...live.accessibility.toJson(),
+  ...peekBattery(live).toJson(),
+  ...peekConnection(live).toJson(),
+  ...peekAccessibility(live).toJson(),
 };

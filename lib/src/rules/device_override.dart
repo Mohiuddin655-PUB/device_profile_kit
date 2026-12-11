@@ -58,7 +58,7 @@ class DeviceOverride {
     thermal: thermal,
     powerSave: powerSave,
     reduceMotion: reduceMotion,
-    battery: live.battery.copyWith(level: batteryLevel, charging: charging),
-    connection: live.connection.copyWith(type: connectionType, metered: metered, dataSaver: dataSaver),
+    battery: peekBattery(live).copyWith(level: batteryLevel, charging: charging),
+    connection: peekConnection(live).copyWith(type: connectionType, metered: metered, dataSaver: dataSaver),
   );
 }

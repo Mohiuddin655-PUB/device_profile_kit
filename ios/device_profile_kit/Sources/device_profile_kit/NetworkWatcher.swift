@@ -1,36 +1,48 @@
 import Foundation
 import Network
 
-// One path monitor for the plugin's lifetime: it is cheap, and a cancelled monitor can't be restarted.
+// A path monitor runs only while Dart watches the network group; a cancelled monitor can't be
+// restarted, so each start makes a new one, and a one-off read uses a short-lived one of its own.
 final class NetworkWatcher {
   static let shared = NetworkWatcher()
 
-  private let monitor = NWPathMonitor()
   private let queue = DispatchQueue(label: "dev.deviceprofilekit.network", qos: .utility)
-  private let firstPath = DispatchSemaphore(value: 0)
   private let lock = NSLock()
-  private var started = false
+  private var monitor: NWPathMonitor?
   private var latest: [String: Any]?
 
-  /// Called on main with every new path; set and cleared on main.
+  /// Called on main with every new path while watching; set and cleared on main.
   var onChange: (([String: Any]) -> Void)?
 
   func start() {
     lock.lock()
     defer { lock.unlock() }
-    if started { return }
-    started = true
-    monitor.pathUpdateHandler = { [weak self] path in self?.update(path) }
-    monitor.start(queue: queue)
+    if monitor != nil { return }
+    let next = NWPathMonitor()
+    next.pathUpdateHandler = { [weak self] path in self?.update(path) }
+    next.start(queue: queue)
+    monitor = next
   }
 
-  /// The current path; waits briefly for the first one, so call it off main.
+  func stop() {
+    lock.lock()
+    let old = monitor
+    monitor = nil
+    latest = nil
+    lock.unlock()
+    old?.cancel()
+  }
+
+  /// The current path; waits briefly for a fresh one when not watching, so call it off main.
   func current() -> [String: Any] {
-    start()
     if let values = snapshot() { return values }
-    // Pass the signal on, so a second waiter is not left blocked.
-    if firstPath.wait(timeout: .now() + 0.5) == .success { firstPath.signal() }
-    return snapshot() ?? [:]
+    let once = NWPathMonitor()
+    let box = OnePath()
+    once.pathUpdateHandler = { path in box.set(NetworkWatcher.values(of: path)) }
+    once.start(queue: queue)
+    let values = box.wait(seconds: 0.5)
+    once.cancel()
+    return values ?? [:]
   }
 
   private func snapshot() -> [String: Any]? {
@@ -42,10 +54,8 @@ final class NetworkWatcher {
   private func update(_ path: NWPath) {
     let values = NetworkWatcher.values(of: path)
     lock.lock()
-    let first = latest == nil
     latest = values
     lock.unlock()
-    if first { firstPath.signal() }
     DispatchQueue.main.async { [weak self] in self?.onChange?(values) }
   }
 
@@ -64,5 +74,27 @@ final class NetworkWatcher {
     if path.usesInterfaceType(.cellular) { return DeviceProfileKeys.networkCellular }
     if path.usesInterfaceType(.wiredEthernet) { return DeviceProfileKeys.networkEthernet }
     return DeviceProfileKeys.networkOther
+  }
+}
+
+// The first path of a one-off monitor, handed from its queue to the waiting reader.
+private final class OnePath {
+  private let lock = NSLock()
+  private let ready = DispatchSemaphore(value: 0)
+  private var values: [String: Any]?
+
+  func set(_ next: [String: Any]) {
+    lock.lock()
+    let first = values == nil
+    values = next
+    lock.unlock()
+    if first { ready.signal() }
+  }
+
+  func wait(seconds: Double) -> [String: Any]? {
+    _ = ready.wait(timeout: .now() + seconds)
+    lock.lock()
+    defer { lock.unlock() }
+    return values
   }
 }

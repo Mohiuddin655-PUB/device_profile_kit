@@ -28,6 +28,10 @@ public class DeviceProfileKitPlugin: NSObject, FlutterPlugin {
         let specs = SpecsReader.refresh(main: main)
         DispatchQueue.main.async { result(specs) }
       }
+    case DeviceProfileKeys.watchGroupsMethod:
+      let keys = (call.arguments as? [Any])?.compactMap { $0 as? String } ?? []
+      signals.watchGroups(Set(keys))
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }

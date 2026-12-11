@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'device_enums.dart';
+import 'device_profile_channel.dart';
 import 'device_profile_delegate.dart';
 import 'device_profile_engine.dart';
 import 'device_profile_policy.dart';
@@ -16,6 +17,7 @@ import 'presets/network_preset.dart';
 import 'rules/device_override.dart';
 import 'rules/device_resolver.dart';
 import 'rules/device_rule.dart';
+import 'signal_demand.dart';
 
 /// The app's one entry point: `DeviceProfile.i`.
 ///
@@ -90,6 +92,8 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
 
   Future<void> _start(DeviceProfileEngine engine) {
     _engine = engine;
+    // Native keeps the wanted groups across listens, so the order against the stream doesn't matter.
+    if (DeviceProfileChannel.isSupported) SignalDemand.i.attach(engine.channel, engine.delegate.onError);
     return engine.start();
   }
 
@@ -123,8 +127,10 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   /// The replacement registered for the `DeviceKey` named [name], if any.
   DeviceResolver<Object?>? keyResolver(String name) => _keys[name];
 
-  /// Stops every native and frame listener; the last snapshot stays readable.
+  /// Stops every native and frame listener; the last snapshot stays readable,
+  /// and a later [init] starts the same live groups again.
   void dispose() {
+    SignalDemand.i.detach();
     _engine?.dispose();
     _engine = null;
     _starting = null;

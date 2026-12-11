@@ -40,6 +40,8 @@ internal class NetworkWatcher(private val context: Context) : SignalWatcher {
         }
         context.registerSystemReceiver(receiver, IntentFilter(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED))
         dataSaverReceiver = receiver
+        // The network callback reports at once, this broadcast doesn't; the group may start long after init.
+        send(DeviceProfileKeys.DATA_SAVER, reader.dataSaver())
     }
 
     override fun stop() {

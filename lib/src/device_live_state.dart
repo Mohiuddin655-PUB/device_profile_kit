@@ -1,11 +1,16 @@
 import 'device_enums.dart';
 import 'device_profile_json.dart';
 import 'device_specs.dart';
+import 'signal_demand.dart';
 import 'signals/device_accessibility.dart';
 import 'signals/device_battery.dart';
 import 'signals/device_connection.dart';
 
 /// Live conditions that change the profile while the app runs.
+///
+/// Reading [battery], [connection] or [accessibility] starts that group's
+/// native listener for the session; until then the value is the one read at
+/// init or on the last resume refresh.
 class DeviceLiveState {
   /// Creates a live state.
   const DeviceLiveState({
@@ -15,9 +20,9 @@ class DeviceLiveState {
     this.animationScale = 1,
     this.memoryDrops = 0,
     this.jankDrops = 0,
-    this.battery = const DeviceBattery(),
-    this.connection = const DeviceConnection(),
-    this.accessibility = const DeviceAccessibility(),
+    this._battery = const DeviceBattery(),
+    this._connection = const DeviceConnection(),
+    this._accessibility = const DeviceAccessibility(),
   });
 
   /// The state as it was when [specs] were read.
@@ -49,14 +54,29 @@ class DeviceLiveState {
   /// Tier drops caused by jank; they step back up after enough smooth frames.
   final int jankDrops;
 
-  /// Battery level and charging.
-  final DeviceBattery battery;
+  // The kit's own reads (copies, equality, JSON, policy) use these, so only
+  // the app's reads count as demand.
+  final DeviceBattery _battery;
+  final DeviceConnection _connection;
+  final DeviceAccessibility _accessibility;
 
-  /// Network type, metered and Data Saver.
-  final DeviceConnection connection;
+  /// Battery level and charging; reading it keeps them live.
+  DeviceBattery get battery {
+    SignalDemand.i.auto(DeviceSignalGroup.battery);
+    return _battery;
+  }
 
-  /// Bold text, high contrast and font scale.
-  final DeviceAccessibility accessibility;
+  /// Network type, metered and Data Saver; reading it keeps them live.
+  DeviceConnection get connection {
+    SignalDemand.i.auto(DeviceSignalGroup.network);
+    return _connection;
+  }
+
+  /// Bold text, high contrast and font scale; reading it keeps them live.
+  DeviceAccessibility get accessibility {
+    SignalDemand.i.auto(DeviceSignalGroup.accessibility);
+    return _accessibility;
+  }
 
   /// A copy with the given fields changed.
   DeviceLiveState copyWith({
@@ -76,9 +96,9 @@ class DeviceLiveState {
     animationScale: animationScale ?? this.animationScale,
     memoryDrops: memoryDrops ?? this.memoryDrops,
     jankDrops: jankDrops ?? this.jankDrops,
-    battery: battery ?? this.battery,
-    connection: connection ?? this.connection,
-    accessibility: accessibility ?? this.accessibility,
+    battery: battery ?? _battery,
+    connection: connection ?? _connection,
+    accessibility: accessibility ?? _accessibility,
   );
 
   /// JSON with stable keys, for logs and debug screens.
@@ -93,10 +113,19 @@ class DeviceLiveState {
       other.animationScale == animationScale &&
       other.memoryDrops == memoryDrops &&
       other.jankDrops == jankDrops &&
-      other.battery == battery &&
-      other.connection == connection &&
-      other.accessibility == accessibility;
+      other._battery == _battery &&
+      other._connection == _connection &&
+      other._accessibility == _accessibility;
 
   @override
-  int get hashCode => Object.hash(thermal, powerSave, reduceMotion, animationScale, memoryDrops, jankDrops, battery, connection, accessibility);
+  int get hashCode => Object.hash(thermal, powerSave, reduceMotion, animationScale, memoryDrops, jankDrops, _battery, _connection, _accessibility);
 }
+
+/// [live]'s battery without counting as demand; kit code only.
+DeviceBattery peekBattery(DeviceLiveState live) => live._battery;
+
+/// [live]'s connection without counting as demand; kit code only.
+DeviceConnection peekConnection(DeviceLiveState live) => live._connection;
+
+/// [live]'s accessibility without counting as demand; kit code only.
+DeviceAccessibility peekAccessibility(DeviceLiveState live) => live._accessibility;

@@ -1,5 +1,7 @@
 import '../device_enums.dart';
+import '../device_live_state.dart';
 import '../device_profile_state.dart';
+import '../signal_demand.dart';
 import 'device_resolver.dart';
 
 /// Whether something may run, from the tier and the live conditions.
@@ -54,18 +56,26 @@ class DeviceRule implements DeviceResolver<bool> {
 
   /// Your own last check, asked only when everything else allows; use a
   /// top-level or static function to keep the rule `const`.
+  ///
+  /// The kit can't see inside it: its first read of `state.live.battery`,
+  /// `.connection` or `.accessibility` starts that group's live listener, and
+  /// until then the value is the last snapshot. Call
+  /// `DeviceProfile.i.watch({...})` at startup to have it live from the start.
   final bool Function(DeviceProfileState state)? when;
 
   /// Whether the rule allows it under [state].
   @override
   bool resolve(DeviceProfileState state) {
+    // Asked before the tier check, so the group is live by the time the tier allows it.
+    if (offOnLowBattery) SignalDemand.i.auto(DeviceSignalGroup.battery);
+    if (offOnMetered || offOnDataSaver) SignalDemand.i.auto(DeviceSignalGroup.network);
     if (state.tier.index < minTier.index || state.tier.index > maxTier.index) return false;
     final live = state.live;
     if (offOnPowerSave && live.powerSave) return false;
     if (offWhenHot && live.thermal.index >= DeviceThermal.hot.index) return false;
-    if (offOnMetered && live.connection.metered) return false;
-    if (offOnDataSaver && live.connection.dataSaver) return false;
-    if (offOnLowBattery && live.battery.isLow(lowBatteryLevel)) return false;
+    if (offOnMetered && peekConnection(live).metered) return false;
+    if (offOnDataSaver && peekConnection(live).dataSaver) return false;
+    if (offOnLowBattery && peekBattery(live).isLow(lowBatteryLevel)) return false;
     if (offOnReduceMotion && state.motion == MotionLevel.off) return false;
     if (offOnLowStorage && state.lowStorage) return false;
     return when?.call(state) ?? true;

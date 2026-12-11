@@ -46,15 +46,42 @@ profile.value.toJson();                         // stable keys, for logs and deb
 | RAM, cores, clock, disk, OS, model | yes | free disk and RAM on resume | yes | no clock |
 | Thermal, battery saver | yes | yes | API 29+ thermal | yes |
 | Reduce motion, animation scale | yes | yes | animator scale | Reduce Motion |
-| Battery level (5% steps), charging | `battery` | yes | yes | -1 on simulator |
-| Network type, metered, Data Saver | `connection` | yes | ConnectivityManager | NWPathMonitor (Low Data Mode) |
+| Battery level (5% steps), charging | `battery` | on demand | yes | -1 on simulator |
+| Network type, metered, Data Saver | `connection` | on demand | ConnectivityManager | NWPathMonitor (Low Data Mode) |
 | Refresh rate, size, density | `display` | no | max mode | max FPS |
-| Bold text, high contrast, font scale | `accessibility` | yes | bold API 31+, contrast best effort | yes |
+| Bold text, high contrast, font scale | `accessibility` | on demand | bold API 31+, contrast best effort | yes |
 | Standby bucket | `standbyBucket` | no | API 28+ | 0 |
 | Background restricted | `backgroundRestricted` | no | API 28+ | Background App Refresh off |
 
 Memory pressure and jank drop the tier while they last. Android needs only
 `ACCESS_NETWORK_STATE`, a normal permission with no prompt.
+
+## What runs when
+
+The kit only does work the app uses.
+
+- **Always, from `init`:** thermal, battery saver, reduce motion / animation scale and memory
+  pressure, because the tier depends on them. Plus the frame timing for jank.
+- **On demand, per group** (`DeviceSignalGroup.battery`, `.network`, `.accessibility`): the
+  native listener starts the first time something needs it, and stays on for the session.
+  - battery: a `DeviceRule` with `offOnLowBattery` (also the media preset's autoplay rule), a
+    budget with `lowBatteryCut` above 0, or reading `live.battery`;
+  - network: a `DeviceRule` with `offOnMetered` or `offOnDataSaver`, `DeviceProfile.i.network`
+    or `.media`, a budget with `dataSaverCut` above 0, or reading `live.connection`;
+  - accessibility: reading `live.accessibility`.
+- **On first use:** the load budget (`DeviceProfile.i.budget`) and the motion watchdog.
+
+A group that is not running still has values: the ones read at `init` and on each resume
+refresh (battery and network), so they are a snapshot, not live. Code the kit can't see into,
+such as a `DeviceRule.when` callback or your delegate, starts a group on its first read; to have
+it live from the start, ask for it:
+
+```dart
+DeviceProfile.i.watch({DeviceSignalGroup.battery});
+DeviceProfile.i.unwatch({DeviceSignalGroup.battery}); // takes back only your own watch
+```
+
+`dispose()` stops everything; a later `init` starts the same groups again.
 
 ## Rules
 
