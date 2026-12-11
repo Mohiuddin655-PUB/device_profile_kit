@@ -1,5 +1,7 @@
 # device_profile_kit
 
+[![CI](https://github.com/Mohiuddin655-PUB/device_profile_kit/actions/workflows/ci.yml/badge.svg)](https://github.com/Mohiuddin655-PUB/device_profile_kit/actions/workflows/ci.yml)
+
 Keeps a Flutter app smooth on every phone. It reads the device's capability natively,
 sorts it into a `low`, `mid` or `high` tier, follows live conditions (heat, battery saver,
 battery, network, accessibility, memory pressure, slow frames) and gives one snapshot that
