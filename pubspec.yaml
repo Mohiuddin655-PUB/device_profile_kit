@@ -1,9 +1,15 @@
 name: device_profile_kit
-description: "Reads the device's capability natively, sorts it into a low, mid or high tier, follows live conditions (heat, battery, network, accessibility, memory, jank) and gives one profile, rules and presets for animations, effects, media, paging and caches on Android and iOS."
+description: "Sizes animations, effects, media and caches to each phone: a native low, mid or high tier that follows heat, battery, memory and jank on Android and iOS."
 version: 0.7.1
 homepage: https://github.com/Mohiuddin655-PUB/device_profile_kit
 repository: https://github.com/Mohiuddin655-PUB/device_profile_kit
 issue_tracker: https://github.com/Mohiuddin655-PUB/device_profile_kit/issues
+topics:
+  - performance
+  - animation
+  - device
+  - battery
+  - adaptive
 
 environment:
   sdk: ^3.13.2
