@@ -11,6 +11,7 @@ import 'device_profile_state.dart';
 import 'device_specs.dart';
 import 'device_tier_rules.dart';
 import 'jank_monitor.dart';
+import 'live_signals.dart';
 
 /// Reads specs, follows live signals and jank, and reports each new snapshot.
 ///
@@ -108,21 +109,14 @@ class DeviceProfileEngine {
   }
 
   void _onSignal(DeviceSignal signal) {
-    final value = signal.value;
-    switch (signal.type) {
-      case DeviceProfileKeys.thermal when value is num:
-        _update(_live.copyWith(thermal: DeviceThermal.fromLevel(value.toInt())), DeviceProfileReason.thermal);
-      case DeviceProfileKeys.powerSave when value is bool:
-        _update(_live.copyWith(powerSave: value), DeviceProfileReason.powerSave);
-      case DeviceProfileKeys.reduceMotion when value is bool:
-        _update(_live.copyWith(reduceMotion: value), DeviceProfileReason.motion);
-      case DeviceProfileKeys.animationScale when value is num:
-        _update(_live.copyWith(animationScale: value.toDouble()), DeviceProfileReason.motion);
-      case DeviceProfileKeys.memoryPressure:
-        // Sticky on purpose: a device that ran short once will likely again.
-        if (_live.memoryDrops >= maxMemoryDrops) return;
-        _update(_live.copyWith(memoryDrops: _live.memoryDrops + 1), DeviceProfileReason.memoryPressure);
+    if (signal.type == DeviceProfileKeys.memoryPressure) {
+      // Sticky on purpose: a device that ran short once will likely again.
+      if (_live.memoryDrops >= maxMemoryDrops) return;
+      _update(_live.copyWith(memoryDrops: _live.memoryDrops + 1), DeviceProfileReason.memoryPressure);
+      return;
     }
+    final next = applySignal(_live, signal);
+    if (next != null) _update(next.live, next.reason);
   }
 
   void _onJank() => _update(_live.copyWith(jankDrops: _live.jankDrops + 1), DeviceProfileReason.jank);

@@ -89,6 +89,15 @@ enum DeviceProfileReason {
   /// The system ran short of memory.
   memoryPressure,
 
-  /// Too many slow frames.
+  /// Too many slow frames, or smooth again after them.
   jank,
+
+  /// Battery level or charging changed.
+  battery,
+
+  /// Network type, metered or Data Saver changed.
+  network,
+
+  /// Bold text, high contrast or font scale changed.
+  accessibility,
 }

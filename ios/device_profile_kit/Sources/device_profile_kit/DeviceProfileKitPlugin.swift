@@ -14,15 +14,22 @@ public class DeviceProfileKitPlugin: NSObject, FlutterPlugin {
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    guard call.method == DeviceProfileKeys.specsMethod else {
+    // UIKit is read here on main; the disk and network lookups can block briefly, so the rest runs off it.
+    switch call.method {
+    case DeviceProfileKeys.specsMethod:
+      let main = UIKitReader.read()
+      DispatchQueue.global(qos: .userInitiated).async {
+        let specs = SpecsReader.read(main: main)
+        DispatchQueue.main.async { result(specs) }
+      }
+    case DeviceProfileKeys.refreshMethod:
+      let main = UIKitReader.battery()
+      DispatchQueue.global(qos: .utility).async {
+        let specs = SpecsReader.refresh(main: main)
+        DispatchQueue.main.async { result(specs) }
+      }
+    default:
       result(FlutterMethodNotImplemented)
-      return
-    }
-    // UIKit is read here on main; the disk lookup can block briefly, so the rest runs off it.
-    let reduceMotion = UIAccessibility.isReduceMotionEnabled
-    DispatchQueue.global(qos: .userInitiated).async {
-      let specs = SpecsReader.read(reduceMotion: reduceMotion)
-      DispatchQueue.main.async { result(specs) }
     }
   }
 

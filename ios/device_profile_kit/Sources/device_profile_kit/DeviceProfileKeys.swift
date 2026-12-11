@@ -3,6 +3,7 @@ enum DeviceProfileKeys {
   static let methodChannel = "dev.deviceprofilekit/device_profile_kit"
   static let signalsChannel = "dev.deviceprofilekit/device_profile_kit/signals"
   static let specsMethod = "specs"
+  static let refreshMethod = "refresh"
 
   static let platform = "platform"
   static let sdkInt = "sdkInt"
@@ -18,10 +19,29 @@ enum DeviceProfileKeys {
   static let powerSave = "powerSave"
   static let thermal = "thermal"
   static let reduceMotion = "reduceMotion"
+  static let batteryLevel = "batteryLevel"
+  static let charging = "charging"
+  static let networkType = "networkType"
+  static let metered = "metered"
+  static let dataSaver = "dataSaver"
+  static let refreshRate = "refreshRate"
+  static let screenWidth = "screenWidth"
+  static let screenHeight = "screenHeight"
+  static let pixelRatio = "pixelRatio"
+  static let boldText = "boldText"
+  static let highContrast = "highContrast"
+  static let fontScale = "fontScale"
+  static let backgroundRestricted = "backgroundRestricted"
   static let memoryPressure = "memoryPressure"
 
   static let signalType = "type"
   static let signalValue = "value"
 
   static let platformIos = "ios"
+
+  static let networkNone = "none"
+  static let networkWifi = "wifi"
+  static let networkCellular = "cellular"
+  static let networkEthernet = "ethernet"
+  static let networkOther = "other"
 }

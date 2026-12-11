@@ -1,3 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
   package="dev.deviceprofilekit.device_profile_kit">
+  <!-- A normal permission (granted at install, no prompt) needed to read the network type and Data Saver. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 </manifest>

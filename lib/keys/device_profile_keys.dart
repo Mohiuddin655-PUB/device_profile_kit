@@ -11,6 +11,10 @@ abstract final class DeviceProfileKeys {
   /// Method that returns the device's specs as a map.
   static const String specsMethod = 'specs';
 
+  /// Method that returns only the specs that change while the app runs
+  /// (available RAM, free disk, battery, network).
+  static const String refreshMethod = 'refresh';
+
   /// Spec map key: `android` or `ios`.
   static const String platform = 'platform';
 
@@ -62,6 +66,49 @@ abstract final class DeviceProfileKeys {
   /// Spec map key and signal type: the user asked for less motion.
   static const String reduceMotion = 'reduceMotion';
 
+  /// Spec map key and signal type: battery level 0..1 in 5% steps, below 0 when unknown.
+  static const String batteryLevel = 'batteryLevel';
+
+  /// Spec map key and signal type: the battery is charging or full on power.
+  static const String charging = 'charging';
+
+  /// Spec map key and signal type: one of the `network*` values below.
+  static const String networkType = 'networkType';
+
+  /// Spec map key and signal type: the network costs money per byte.
+  static const String metered = 'metered';
+
+  /// Spec map key and signal type: Data Saver or Low Data Mode is on.
+  static const String dataSaver = 'dataSaver';
+
+  /// Spec map key: the display's highest refresh rate in Hz.
+  static const String refreshRate = 'refreshRate';
+
+  /// Spec map key: screen width in logical pixels.
+  static const String screenWidth = 'screenWidth';
+
+  /// Spec map key: screen height in logical pixels.
+  static const String screenHeight = 'screenHeight';
+
+  /// Spec map key: physical pixels per logical pixel.
+  static const String pixelRatio = 'pixelRatio';
+
+  /// Spec map key and signal type: the user asked for bold text.
+  static const String boldText = 'boldText';
+
+  /// Spec map key and signal type: the user asked for higher contrast.
+  static const String highContrast = 'highContrast';
+
+  /// Spec map key and signal type: the system text scale, 1 by default.
+  static const String fontScale = 'fontScale';
+
+  /// Spec map key: Android app standby bucket (10 active … 45 restricted), 0 when unknown.
+  static const String standbyBucket = 'standbyBucket';
+
+  /// Spec map key: background work is restricted (Android background
+  /// restriction, or iOS Background App Refresh off).
+  static const String backgroundRestricted = 'backgroundRestricted';
+
   /// Signal type: the system is short of memory.
   static const String memoryPressure = 'memoryPressure';
 
@@ -76,4 +123,19 @@ abstract final class DeviceProfileKeys {
 
   /// [platform] value on iOS.
   static const String platformIos = 'ios';
+
+  /// [networkType] value: no connection.
+  static const String networkNone = 'none';
+
+  /// [networkType] value: Wi-Fi.
+  static const String networkWifi = 'wifi';
+
+  /// [networkType] value: mobile data.
+  static const String networkCellular = 'cellular';
+
+  /// [networkType] value: wired Ethernet.
+  static const String networkEthernet = 'ethernet';
+
+  /// [networkType] value: any other link, such as a VPN or Bluetooth.
+  static const String networkOther = 'other';
 }

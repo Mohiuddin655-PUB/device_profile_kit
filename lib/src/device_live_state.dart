@@ -1,5 +1,8 @@
 import 'device_enums.dart';
 import 'device_specs.dart';
+import 'signals/device_accessibility.dart';
+import 'signals/device_battery.dart';
+import 'signals/device_connection.dart';
 
 /// Live conditions that change the profile while the app runs.
 class DeviceLiveState {
@@ -11,6 +14,9 @@ class DeviceLiveState {
     this.animationScale = 1,
     this.memoryDrops = 0,
     this.jankDrops = 0,
+    this.battery = const DeviceBattery(),
+    this.connection = const DeviceConnection(),
+    this.accessibility = const DeviceAccessibility(),
   });
 
   /// The state as it was when [specs] were read.
@@ -19,6 +25,9 @@ class DeviceLiveState {
     powerSave: specs.powerSave,
     reduceMotion: specs.reduceMotion,
     animationScale: specs.animationScale,
+    battery: specs.battery,
+    connection: specs.connection,
+    accessibility: specs.accessibility,
   );
 
   /// Current thermal level.
@@ -33,20 +42,57 @@ class DeviceLiveState {
   /// System animation duration scale.
   final double animationScale;
 
-  /// Tier drops caused by memory pressure (sticky).
+  /// Tier drops caused by memory pressure; they step back up after a quiet period.
   final int memoryDrops;
 
-  /// Tier drops caused by jank (sticky).
+  /// Tier drops caused by jank; they step back up after enough smooth frames.
   final int jankDrops;
 
+  /// Battery level and charging.
+  final DeviceBattery battery;
+
+  /// Network type, metered and Data Saver.
+  final DeviceConnection connection;
+
+  /// Bold text, high contrast and font scale.
+  final DeviceAccessibility accessibility;
+
   /// A copy with the given fields changed.
-  DeviceLiveState copyWith({DeviceThermal? thermal, bool? powerSave, bool? reduceMotion, double? animationScale, int? memoryDrops, int? jankDrops}) =>
-      DeviceLiveState(
-        thermal: thermal ?? this.thermal,
-        powerSave: powerSave ?? this.powerSave,
-        reduceMotion: reduceMotion ?? this.reduceMotion,
-        animationScale: animationScale ?? this.animationScale,
-        memoryDrops: memoryDrops ?? this.memoryDrops,
-        jankDrops: jankDrops ?? this.jankDrops,
-      );
+  DeviceLiveState copyWith({
+    DeviceThermal? thermal,
+    bool? powerSave,
+    bool? reduceMotion,
+    double? animationScale,
+    int? memoryDrops,
+    int? jankDrops,
+    DeviceBattery? battery,
+    DeviceConnection? connection,
+    DeviceAccessibility? accessibility,
+  }) => DeviceLiveState(
+    thermal: thermal ?? this.thermal,
+    powerSave: powerSave ?? this.powerSave,
+    reduceMotion: reduceMotion ?? this.reduceMotion,
+    animationScale: animationScale ?? this.animationScale,
+    memoryDrops: memoryDrops ?? this.memoryDrops,
+    jankDrops: jankDrops ?? this.jankDrops,
+    battery: battery ?? this.battery,
+    connection: connection ?? this.connection,
+    accessibility: accessibility ?? this.accessibility,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is DeviceLiveState &&
+      other.thermal == thermal &&
+      other.powerSave == powerSave &&
+      other.reduceMotion == reduceMotion &&
+      other.animationScale == animationScale &&
+      other.memoryDrops == memoryDrops &&
+      other.jankDrops == jankDrops &&
+      other.battery == battery &&
+      other.connection == connection &&
+      other.accessibility == accessibility;
+
+  @override
+  int get hashCode => Object.hash(thermal, powerSave, reduceMotion, animationScale, memoryDrops, jankDrops, battery, connection, accessibility);
 }

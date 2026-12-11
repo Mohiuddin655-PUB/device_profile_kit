@@ -8,6 +8,12 @@ import java.io.File
 
 // Each value is read on its own so one failure still returns everything else.
 internal class SpecsReader(private val context: Context, private val state: SystemState) {
+    private val battery = BatteryReader(context)
+    private val network = NetworkReader(context)
+    private val display = DisplayReader(context)
+    private val accessibility = AccessibilityReader(context)
+    private val standby = StandbyReader(context)
+
     fun read(): Map<String, Any> {
         val specs = HashMap<String, Any>()
         specs[DeviceProfileKeys.PLATFORM] = DeviceProfileKeys.PLATFORM_ANDROID
@@ -24,6 +30,21 @@ internal class SpecsReader(private val context: Context, private val state: Syst
         specs[DeviceProfileKeys.THERMAL] = state.thermal()
         specs[DeviceProfileKeys.ANIMATION_SCALE] = scale
         specs[DeviceProfileKeys.REDUCE_MOTION] = scale == 0.0
+        battery.put(specs)
+        network.put(specs)
+        display.put(specs)
+        accessibility.put(specs)
+        standby.put(specs)
+        return specs
+    }
+
+    // Only what drifts while the app runs, so a resume costs a few cheap reads.
+    fun refresh(): Map<String, Any> {
+        val specs = HashMap<String, Any>()
+        putMemory(specs)
+        putDisk(specs)
+        battery.put(specs)
+        network.put(specs)
         return specs
     }
 

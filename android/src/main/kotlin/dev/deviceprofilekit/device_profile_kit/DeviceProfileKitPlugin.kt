@@ -36,9 +36,13 @@ class DeviceProfileKitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        if (call.method != DeviceProfileKeys.SPECS_METHOD) {
-            result.notImplemented()
-            return
+        val refresh = when (call.method) {
+            DeviceProfileKeys.SPECS_METHOD -> false
+            DeviceProfileKeys.REFRESH_METHOD -> true
+            else -> {
+                result.notImplemented()
+                return
+            }
         }
         val reader = specsReader
         val executor = worker
@@ -48,7 +52,7 @@ class DeviceProfileKitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
         val started = runCatching {
             executor.execute {
-                val specs = runCatching { reader.read() }.getOrDefault(emptyMap())
+                val specs = runCatching { if (refresh) reader.refresh() else reader.read() }.getOrDefault(emptyMap())
                 mainHandler.post { result.success(specs) }
             }
         }

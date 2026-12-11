@@ -4,14 +4,14 @@ import os
 
 // Each value is read on its own so one failure still returns everything else.
 enum SpecsReader {
-  static func read(reduceMotion: Bool) -> [String: Any] {
+  /// Everything but the UIKit values, which the caller reads on main and passes in [main].
+  static func read(main: [String: Any]) -> [String: Any] {
     let process = ProcessInfo.processInfo
     var specs: [String: Any] = [
       DeviceProfileKeys.platform: DeviceProfileKeys.platformIos,
       DeviceProfileKeys.sdkInt: process.operatingSystemVersion.majorVersion,
       DeviceProfileKeys.model: machineId(),
       DeviceProfileKeys.totalRamBytes: Int64(clamping: process.physicalMemory),
-      DeviceProfileKeys.availableRamBytes: Int64(clamping: os_proc_available_memory()),
       DeviceProfileKeys.cpuCores: process.activeProcessorCount,
       // iOS exposes no clock speed or media class; 0 tells Dart they are unknown.
       DeviceProfileKeys.cpuMaxFreqMhz: 0,
@@ -19,11 +19,20 @@ enum SpecsReader {
       DeviceProfileKeys.is64Bit: MemoryLayout<Int>.size == 8,
       DeviceProfileKeys.powerSave: process.isLowPowerModeEnabled,
       DeviceProfileKeys.thermal: thermalLevel(process.thermalState),
-      DeviceProfileKeys.reduceMotion: reduceMotion,
     ]
+    specs.merge(main) { _, new in new }
+    specs.merge(refresh(main: [:])) { _, new in new }
+    return specs
+  }
+
+  /// Only what drifts while the app runs, so a resume costs a few cheap reads.
+  static func refresh(main: [String: Any]) -> [String: Any] {
+    var specs = main
+    specs[DeviceProfileKeys.availableRamBytes] = Int64(clamping: os_proc_available_memory())
     let disk = diskBytes()
     if let total = disk.total { specs[DeviceProfileKeys.totalDiskBytes] = total }
     if let free = disk.free { specs[DeviceProfileKeys.freeDiskBytes] = free }
+    specs.merge(NetworkWatcher.shared.current()) { _, new in new }
     return specs
   }
 

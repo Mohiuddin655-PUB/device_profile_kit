@@ -5,6 +5,7 @@ internal object DeviceProfileKeys {
     const val METHOD_CHANNEL = "dev.deviceprofilekit/device_profile_kit"
     const val SIGNALS_CHANNEL = "dev.deviceprofilekit/device_profile_kit/signals"
     const val SPECS_METHOD = "specs"
+    const val REFRESH_METHOD = "refresh"
 
     const val PLATFORM = "platform"
     const val SDK_INT = "sdkInt"
@@ -23,10 +24,30 @@ internal object DeviceProfileKeys {
     const val THERMAL = "thermal"
     const val ANIMATION_SCALE = "animationScale"
     const val REDUCE_MOTION = "reduceMotion"
+    const val BATTERY_LEVEL = "batteryLevel"
+    const val CHARGING = "charging"
+    const val NETWORK_TYPE = "networkType"
+    const val METERED = "metered"
+    const val DATA_SAVER = "dataSaver"
+    const val REFRESH_RATE = "refreshRate"
+    const val SCREEN_WIDTH = "screenWidth"
+    const val SCREEN_HEIGHT = "screenHeight"
+    const val PIXEL_RATIO = "pixelRatio"
+    const val BOLD_TEXT = "boldText"
+    const val HIGH_CONTRAST = "highContrast"
+    const val FONT_SCALE = "fontScale"
+    const val STANDBY_BUCKET = "standbyBucket"
+    const val BACKGROUND_RESTRICTED = "backgroundRestricted"
     const val MEMORY_PRESSURE = "memoryPressure"
 
     const val SIGNAL_TYPE = "type"
     const val SIGNAL_VALUE = "value"
 
     const val PLATFORM_ANDROID = "android"
+
+    const val NETWORK_NONE = "none"
+    const val NETWORK_WIFI = "wifi"
+    const val NETWORK_CELLULAR = "cellular"
+    const val NETWORK_ETHERNET = "ethernet"
+    const val NETWORK_OTHER = "other"
 }

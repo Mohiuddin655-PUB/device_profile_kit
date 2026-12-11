@@ -17,3 +17,7 @@ export 'src/jank_monitor.dart';
 export 'src/motion_controller.dart';
 export 'src/motion_rules.dart';
 export 'src/motion_widgets.dart';
+export 'src/signals/device_accessibility.dart';
+export 'src/signals/device_battery.dart';
+export 'src/signals/device_connection.dart';
+export 'src/signals/device_display.dart';

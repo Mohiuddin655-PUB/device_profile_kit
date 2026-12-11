@@ -1,4 +1,5 @@
 import 'device_enums.dart';
+import 'device_live_state.dart';
 import 'device_specs.dart';
 
 /// One immutable snapshot of what the device should use right now.
@@ -19,6 +20,7 @@ class DeviceProfileState {
     this.diskCacheBytes = 250 * 1024 * 1024,
     this.listCacheExtent = 500,
     this.lowStorage = false,
+    this.live = const DeviceLiveState(),
   });
 
   /// The specs this snapshot was made from.
@@ -63,6 +65,9 @@ class DeviceProfileState {
   /// Free disk space is low, so the disk cache was shrunk.
   final bool lowStorage;
 
+  /// The live conditions this snapshot was made under.
+  final DeviceLiveState live;
+
   /// Whether [feature] may be shown.
   bool allows(DeviceFeature feature) => switch (feature) {
     DeviceFeature.blur => blur,
@@ -91,7 +96,8 @@ class DeviceProfileState {
       other.imageCacheCount == imageCacheCount &&
       other.diskCacheBytes == diskCacheBytes &&
       other.listCacheExtent == listCacheExtent &&
-      other.lowStorage == lowStorage;
+      other.lowStorage == lowStorage &&
+      other.live == live;
 
   @override
   int get hashCode => Object.hash(
@@ -109,6 +115,7 @@ class DeviceProfileState {
     diskCacheBytes,
     listCacheExtent,
     lowStorage,
+    live,
   );
 
   @override

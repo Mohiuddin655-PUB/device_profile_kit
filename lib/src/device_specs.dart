@@ -1,4 +1,9 @@
 import '../keys/device_profile_keys.dart';
+import 'signals/device_accessibility.dart';
+import 'signals/device_battery.dart';
+import 'signals/device_connection.dart';
+import 'signals/device_display.dart';
+import 'signals/spec_map.dart';
 
 /// The device's capability, as read once from the native side.
 ///
@@ -23,43 +28,40 @@ class DeviceSpecs {
     this.thermal = 0,
     this.animationScale = 1,
     this.reduceMotion = false,
+    this.battery = const DeviceBattery(),
+    this.connection = const DeviceConnection(),
+    this.display = const DeviceDisplay(),
+    this.accessibility = const DeviceAccessibility(),
+    this.standbyBucket = 0,
+    this.backgroundRestricted = false,
   });
 
   /// Reads specs from the native map; wrong types fall back to defaults.
-  factory DeviceSpecs.fromMap(Map<Object?, Object?> map) {
-    int readInt(String key) => switch (map[key]) {
-      final num value => value.toInt(),
-      _ => 0,
-    };
-    bool readBool(String key, {bool fallback = false}) => switch (map[key]) {
-      final bool value => value,
-      _ => fallback,
-    };
-    String readString(String key) => switch (map[key]) {
-      final String value => value,
-      _ => '',
-    };
-    final scale = map[DeviceProfileKeys.animationScale];
-    return DeviceSpecs(
-      platform: readString(DeviceProfileKeys.platform),
-      sdkInt: readInt(DeviceProfileKeys.sdkInt),
-      model: readString(DeviceProfileKeys.model),
-      totalRamBytes: readInt(DeviceProfileKeys.totalRamBytes),
-      availableRamBytes: readInt(DeviceProfileKeys.availableRamBytes),
-      lowRamDevice: readBool(DeviceProfileKeys.lowRamDevice),
-      heapLimitMb: readInt(DeviceProfileKeys.heapLimitMb),
-      cpuCores: readInt(DeviceProfileKeys.cpuCores),
-      cpuMaxFreqMhz: readInt(DeviceProfileKeys.cpuMaxFreqMhz),
-      is64Bit: readBool(DeviceProfileKeys.is64Bit, fallback: true),
-      totalDiskBytes: readInt(DeviceProfileKeys.totalDiskBytes),
-      freeDiskBytes: readInt(DeviceProfileKeys.freeDiskBytes),
-      mediaPerformanceClass: readInt(DeviceProfileKeys.mediaPerformanceClass),
-      powerSave: readBool(DeviceProfileKeys.powerSave),
-      thermal: readInt(DeviceProfileKeys.thermal),
-      animationScale: scale is num ? scale.toDouble() : 1,
-      reduceMotion: readBool(DeviceProfileKeys.reduceMotion),
-    );
-  }
+  factory DeviceSpecs.fromMap(Map<Object?, Object?> map) => DeviceSpecs(
+    platform: readString(map, DeviceProfileKeys.platform),
+    sdkInt: readInt(map, DeviceProfileKeys.sdkInt),
+    model: readString(map, DeviceProfileKeys.model),
+    totalRamBytes: readInt(map, DeviceProfileKeys.totalRamBytes),
+    availableRamBytes: readInt(map, DeviceProfileKeys.availableRamBytes),
+    lowRamDevice: readBool(map, DeviceProfileKeys.lowRamDevice),
+    heapLimitMb: readInt(map, DeviceProfileKeys.heapLimitMb),
+    cpuCores: readInt(map, DeviceProfileKeys.cpuCores),
+    cpuMaxFreqMhz: readInt(map, DeviceProfileKeys.cpuMaxFreqMhz),
+    is64Bit: readBool(map, DeviceProfileKeys.is64Bit, fallback: true),
+    totalDiskBytes: readInt(map, DeviceProfileKeys.totalDiskBytes),
+    freeDiskBytes: readInt(map, DeviceProfileKeys.freeDiskBytes),
+    mediaPerformanceClass: readInt(map, DeviceProfileKeys.mediaPerformanceClass),
+    powerSave: readBool(map, DeviceProfileKeys.powerSave),
+    thermal: readInt(map, DeviceProfileKeys.thermal),
+    animationScale: readDouble(map, DeviceProfileKeys.animationScale, fallback: 1),
+    reduceMotion: readBool(map, DeviceProfileKeys.reduceMotion),
+    battery: DeviceBattery.fromMap(map),
+    connection: DeviceConnection.fromMap(map),
+    display: DeviceDisplay.fromMap(map),
+    accessibility: DeviceAccessibility.fromMap(map),
+    standbyBucket: readInt(map, DeviceProfileKeys.standbyBucket),
+    backgroundRestricted: readBool(map, DeviceProfileKeys.backgroundRestricted),
+  );
 
   /// `android`, `ios`, or empty when unknown.
   final String platform;
@@ -112,11 +114,58 @@ class DeviceSpecs {
   /// The user asked for less motion.
   final bool reduceMotion;
 
+  /// Battery level and charging at read time.
+  final DeviceBattery battery;
+
+  /// Network type, metered and Data Saver at read time.
+  final DeviceConnection connection;
+
+  /// The built-in display.
+  final DeviceDisplay display;
+
+  /// Bold text, high contrast and font scale at read time.
+  final DeviceAccessibility accessibility;
+
+  /// Android app standby bucket (10 active, 20 working set, 30 frequent,
+  /// 40 rare, 45 restricted); 0 when unknown and always on iOS.
+  final int standbyBucket;
+
+  /// Background work is restricted: Android background restriction, or iOS
+  /// Background App Refresh off for this app.
+  final bool backgroundRestricted;
+
   /// Whether these specs came from Android.
   bool get isAndroid => platform == DeviceProfileKeys.platformAndroid;
 
   /// Whether these specs came from iOS.
   bool get isIos => platform == DeviceProfileKeys.platformIos;
+
+  /// A flat map with the native keys; [DeviceSpecs.fromMap] reads it back.
+  Map<String, Object?> toJson() => {
+    DeviceProfileKeys.platform: platform,
+    DeviceProfileKeys.sdkInt: sdkInt,
+    DeviceProfileKeys.model: model,
+    DeviceProfileKeys.totalRamBytes: totalRamBytes,
+    DeviceProfileKeys.availableRamBytes: availableRamBytes,
+    DeviceProfileKeys.lowRamDevice: lowRamDevice,
+    DeviceProfileKeys.heapLimitMb: heapLimitMb,
+    DeviceProfileKeys.cpuCores: cpuCores,
+    DeviceProfileKeys.cpuMaxFreqMhz: cpuMaxFreqMhz,
+    DeviceProfileKeys.is64Bit: is64Bit,
+    DeviceProfileKeys.totalDiskBytes: totalDiskBytes,
+    DeviceProfileKeys.freeDiskBytes: freeDiskBytes,
+    DeviceProfileKeys.mediaPerformanceClass: mediaPerformanceClass,
+    DeviceProfileKeys.powerSave: powerSave,
+    DeviceProfileKeys.thermal: thermal,
+    DeviceProfileKeys.animationScale: animationScale,
+    DeviceProfileKeys.reduceMotion: reduceMotion,
+    ...battery.toJson(),
+    ...connection.toJson(),
+    ...display.toJson(),
+    ...accessibility.toJson(),
+    DeviceProfileKeys.standbyBucket: standbyBucket,
+    DeviceProfileKeys.backgroundRestricted: backgroundRestricted,
+  };
 
   @override
   String toString() =>

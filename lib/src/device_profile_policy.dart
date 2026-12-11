@@ -72,6 +72,7 @@ class DeviceProfilePolicy {
       diskCacheBytes: diskCache,
       listCacheExtent: budget.listCacheExtent,
       lowStorage: lowStorage,
+      live: live,
     );
   }
 
