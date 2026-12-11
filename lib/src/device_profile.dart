@@ -5,14 +5,19 @@ import 'device_profile_delegate.dart';
 import 'device_profile_engine.dart';
 import 'device_profile_policy.dart';
 import 'device_profile_state.dart';
-import 'device_specs.dart';
 import 'device_tier_rules.dart';
 import 'jank_monitor.dart';
 import 'motion_rules.dart';
+import 'presets/media_preset.dart';
+import 'presets/network_preset.dart';
+import 'rules/device_override.dart';
+import 'rules/device_resolver.dart';
+import 'rules/device_rule.dart';
 
 /// The app's one entry point: `DeviceProfile.i`.
 ///
 /// Until [init] finishes it holds a mid-tier snapshot, so reads are always safe.
+/// Shortcut reads (`tier`, `motion`, `imageCacheBytes`…) are in `DeviceProfileReads`.
 class DeviceProfile implements ValueListenable<DeviceProfileState> {
   DeviceProfile._();
 
@@ -21,13 +26,20 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
 
   // Never disposed: the instance lives as long as the app, and listeners
   // must survive a dispose and a later init.
-  final ValueNotifier<DeviceProfileState> _state = ValueNotifier<DeviceProfileState>(const DeviceProfileState());
+  final _StateNotifier _state = _StateNotifier();
   DeviceProfileEngine? _engine;
   Future<void>? _starting;
+  DeviceOverride? _override;
   MotionRules _motionRules = const MotionRules();
+  MediaPreset _media = const MediaPreset();
+  NetworkPreset _network = const NetworkPreset();
+  final Map<String, DeviceResolver<Object?>> _keys = {};
 
   /// Reads the device and starts watching it. Calls after the first return
   /// the same future until [dispose]. Needs the Flutter binding initialised.
+  ///
+  /// [featureRules] replace the default flag of each feature they name;
+  /// [keys] replace `DeviceKey` defaults by name.
   Future<void> init({
     DeviceProfileDelegate delegate = const NoopDeviceProfileDelegate(),
     DeviceTierRules rules = const DeviceTierRules(),
@@ -35,9 +47,16 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
     JankConfig jank = const JankConfig(),
     Duration specsTimeout = const Duration(seconds: 3),
     MotionRules motionRules = const MotionRules(),
+    MediaPreset media = const MediaPreset(),
+    NetworkPreset network = const NetworkPreset(),
+    Map<DeviceFeature, DeviceRule> featureRules = const {},
+    Map<String, DeviceResolver<Object?>> keys = const {},
     int maxMemoryDrops = 1,
   }) {
     _motionRules = motionRules;
+    _media = media;
+    _network = network;
+    _keys.addAll(keys);
     return _starting ??= _start(
       DeviceProfileEngine(
         delegate: delegate,
@@ -46,6 +65,8 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
         jank: jank,
         specsTimeout: specsTimeout,
         maxMemoryDrops: maxMemoryDrops,
+        featureRules: featureRules,
+        override: _override,
         onState: _onState,
       ),
     );
@@ -60,6 +81,27 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
 
   /// Asks the delegate for its forced tier again, such as after remote config loads.
   void refreshForcedTier() => _engine?.refreshForcedTier();
+
+  /// The test override in use, if any; set it with `override` and `clearOverride`.
+  DeviceOverride? get currentOverride => _override;
+
+  /// Forces [override]'s conditions for testing, or clears them with null.
+  /// `override(...)` and `clearOverride()` are the shorter way.
+  void setOverride(DeviceOverride? override) {
+    _override = override;
+    _engine?.setOverride(override);
+  }
+
+  /// Replaces `DeviceKey` defaults by name, such as from remote config, and
+  /// tells listeners. [replace] drops every earlier replacement first.
+  void setKeys(Map<String, DeviceResolver<Object?>> keys, {bool replace = false}) {
+    if (replace) _keys.clear();
+    _keys.addAll(keys);
+    _state.ping();
+  }
+
+  /// The replacement registered for the `DeviceKey` named [name], if any.
+  DeviceResolver<Object?>? keyResolver(String name) => _keys[name];
 
   /// Stops every native and frame listener; the last snapshot stays readable.
   void dispose() {
@@ -81,23 +123,20 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   @override
   void removeListener(VoidCallback listener) => _state.removeListener(listener);
 
-  /// The specs the snapshot was made from.
-  DeviceSpecs get specs => value.specs;
+  /// The value for the current tier; [mid] falls back to [low] when left out.
+  T pick<T>({required T low, T? mid, required T high}) => value.pick(low: low, mid: mid, high: high);
 
-  /// The measured (or forced) tier before live drops.
-  DeviceTier get baseTier => value.baseTier;
+  /// Whether [rule] (a `DeviceRule` or a `DeviceKey<bool>`) allows it now.
+  bool check(DeviceResolver<bool> rule) => rule.resolve(value);
 
-  /// The tier in use.
-  DeviceTier get tier => value.tier;
+  /// What [resolver] (a `DeviceValue`, a `DeviceKey` or a preset) gives now.
+  T valueOf<T>(DeviceResolver<T> resolver) => resolver.resolve(value);
 
-  /// How much motion to use.
-  MotionLevel get motion => value.motion;
+  /// Media sizes for now, from the [MediaPreset] given to [init].
+  MediaBudget get media => _media.resolve(value);
 
-  /// Whether [feature] may be shown.
-  bool allows(DeviceFeature feature) => value.allows(feature);
-
-  /// [duration] as the profile allows it: zero when motion is off.
-  Duration motionDuration(Duration duration) => value.motionDuration(duration);
+  /// Network sizes for now, from the [NetworkPreset] given to [init].
+  NetworkBudget get network => _network.resolve(value);
 
   /// The rules that give each [MotionClass] its [MotionMode].
   MotionRules get motionRules => _motionRules;
@@ -107,19 +146,11 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
 
   /// [duration] for an animation of [kind]: zero when still, shorter when a reduced essential or feedback one.
   Duration motionDurationFor(MotionClass kind, Duration duration) => _motionRules.durationFor(kind, duration, value);
+}
 
-  /// Image memory cache size in bytes.
-  int get imageCacheBytes => value.imageCacheBytes;
+// Key replacements change answers without changing the snapshot, so listeners need a nudge.
+class _StateNotifier extends ValueNotifier<DeviceProfileState> {
+  _StateNotifier() : super(const DeviceProfileState());
 
-  /// Image memory cache entry count.
-  int get imageCacheCount => value.imageCacheCount;
-
-  /// Disk cache size in bytes.
-  int get diskCacheBytes => value.diskCacheBytes;
-
-  /// List preload distance in logical pixels (`cacheExtent`).
-  double get listCacheExtent => value.listCacheExtent;
-
-  /// Free disk space is low, so the disk cache was shrunk.
-  bool get lowStorage => value.lowStorage;
+  void ping() => notifyListeners();
 }

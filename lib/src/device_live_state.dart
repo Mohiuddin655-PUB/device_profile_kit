@@ -1,4 +1,5 @@
 import 'device_enums.dart';
+import 'device_profile_json.dart';
 import 'device_specs.dart';
 import 'signals/device_accessibility.dart';
 import 'signals/device_battery.dart';
@@ -79,6 +80,9 @@ class DeviceLiveState {
     connection: connection ?? this.connection,
     accessibility: accessibility ?? this.accessibility,
   );
+
+  /// JSON with stable keys, for logs and debug screens.
+  Map<String, Object?> toJson() => liveStateToJson(this);
 
   @override
   bool operator ==(Object other) =>

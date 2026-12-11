@@ -12,6 +12,8 @@ import 'device_specs.dart';
 import 'device_tier_rules.dart';
 import 'jank_monitor.dart';
 import 'live_signals.dart';
+import 'rules/device_override.dart';
+import 'rules/device_rule.dart';
 
 /// Reads specs, follows live signals and jank, and reports each new snapshot.
 ///
@@ -26,6 +28,8 @@ class DeviceProfileEngine {
     required this.specsTimeout,
     required this.maxMemoryDrops,
     required this.onState,
+    this.featureRules = const {},
+    this._override,
     this.channel = const DeviceProfileChannel(),
   });
 
@@ -50,8 +54,13 @@ class DeviceProfileEngine {
   /// Receives each changed snapshot.
   final void Function(DeviceProfileState state) onState;
 
+  /// Rules that replace the budget's flag per feature.
+  final Map<DeviceFeature, DeviceRule> featureRules;
+
   /// Native channels.
   final DeviceProfileChannel channel;
+
+  DeviceOverride? _override;
 
   DeviceSpecs _specs = const DeviceSpecs();
   DeviceTier _baseTier = DeviceTier.mid;
@@ -77,6 +86,13 @@ class DeviceProfileEngine {
     if (_disposed || _last == null) return;
     _baseTier = _forcedTier() ?? rules.classify(_specs);
     _emit(DeviceProfileReason.forcedTier);
+  }
+
+  /// Forces conditions for testing; null clears them.
+  void setOverride(DeviceOverride? override) {
+    _override = override;
+    if (_disposed || _last == null) return;
+    _emit(DeviceProfileReason.override);
   }
 
   /// Stops every listener; safe to call more than once.
@@ -128,7 +144,7 @@ class DeviceProfileEngine {
   }
 
   void _emit(DeviceProfileReason reason, {bool always = false}) {
-    final state = policy.resolve(specs: _specs, baseTier: _baseTier, live: _live);
+    final state = policy.resolve(specs: _specs, baseTier: _baseTier, live: _live, override: _override, featureRules: featureRules);
     if (!always && state == _last) return;
     _last = state;
     onState(state);

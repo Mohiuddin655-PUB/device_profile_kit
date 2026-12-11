@@ -1,0 +1,73 @@
+import '../device_enums.dart';
+import '../device_profile_state.dart';
+import 'device_resolver.dart';
+
+/// Whether something may run, from the tier and the live conditions.
+///
+/// Every condition is off by default, so a rule names only what matters:
+/// `DeviceRule(minTier: DeviceTier.mid, offOnPowerSave: true)`.
+class DeviceRule implements DeviceResolver<bool> {
+  /// Creates a rule.
+  const DeviceRule({
+    this.minTier = DeviceTier.low,
+    this.maxTier = DeviceTier.high,
+    this.offOnPowerSave = false,
+    this.offWhenHot = false,
+    this.offOnMetered = false,
+    this.offOnDataSaver = false,
+    this.offOnLowBattery = false,
+    this.lowBatteryLevel = 0.2,
+    this.offOnReduceMotion = false,
+    this.offOnLowStorage = false,
+    this.when,
+  });
+
+  /// Allowed from this tier up.
+  final DeviceTier minTier;
+
+  /// Allowed up to this tier.
+  final DeviceTier maxTier;
+
+  /// Off while battery saver or Low Power Mode is on.
+  final bool offOnPowerSave;
+
+  /// Off while the device is hot or critical.
+  final bool offWhenHot;
+
+  /// Off on a metered network (mobile data, a hotspot).
+  final bool offOnMetered;
+
+  /// Off while Data Saver or Low Data Mode is on.
+  final bool offOnDataSaver;
+
+  /// Off while the battery is below [lowBatteryLevel] and not charging.
+  final bool offOnLowBattery;
+
+  /// The level 0..1 under which [offOnLowBattery] applies.
+  final double lowBatteryLevel;
+
+  /// Off while motion is off (reduce motion, or animations off on the phone).
+  final bool offOnReduceMotion;
+
+  /// Off while free disk space is low.
+  final bool offOnLowStorage;
+
+  /// Your own last check, asked only when everything else allows; use a
+  /// top-level or static function to keep the rule `const`.
+  final bool Function(DeviceProfileState state)? when;
+
+  /// Whether the rule allows it under [state].
+  @override
+  bool resolve(DeviceProfileState state) {
+    if (state.tier.index < minTier.index || state.tier.index > maxTier.index) return false;
+    final live = state.live;
+    if (offOnPowerSave && live.powerSave) return false;
+    if (offWhenHot && live.thermal.index >= DeviceThermal.hot.index) return false;
+    if (offOnMetered && live.connection.metered) return false;
+    if (offOnDataSaver && live.connection.dataSaver) return false;
+    if (offOnLowBattery && live.battery.isLow(lowBatteryLevel)) return false;
+    if (offOnReduceMotion && state.motion == MotionLevel.off) return false;
+    if (offOnLowStorage && state.lowStorage) return false;
+    return when?.call(state) ?? true;
+  }
+}

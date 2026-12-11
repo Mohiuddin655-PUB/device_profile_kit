@@ -100,4 +100,7 @@ enum DeviceProfileReason {
 
   /// Bold text, high contrast or font scale changed.
   accessibility,
+
+  /// A test override was set or cleared.
+  override,
 }

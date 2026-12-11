@@ -1,6 +1,9 @@
 import 'device_enums.dart';
 import 'device_live_state.dart';
+import 'device_profile_json.dart';
 import 'device_specs.dart';
+import 'rules/device_resolver.dart';
+import 'rules/device_rule.dart';
 
 /// One immutable snapshot of what the device should use right now.
 class DeviceProfileState {
@@ -79,6 +82,41 @@ class DeviceProfileState {
 
   /// [duration] as this snapshot allows it: zero when motion is off.
   Duration motionDuration(Duration duration) => motion == MotionLevel.off ? Duration.zero : duration;
+
+  /// The value for the current tier; [mid] falls back to [low] when left out.
+  T pick<T>({required T low, T? mid, required T high}) => switch (tier) {
+    DeviceTier.low => low,
+    DeviceTier.mid => mid ?? low,
+    DeviceTier.high => high,
+  };
+
+  /// What [resolver] gives under this snapshot, such as a [DeviceRule]'s answer.
+  T valueOf<T>(DeviceResolver<T> resolver) => resolver.resolve(this);
+
+  /// Whether [rule] allows it under this snapshot.
+  bool check(DeviceResolver<bool> rule) => rule.resolve(this);
+
+  /// A copy with each feature in [flags] set as given.
+  DeviceProfileState withFeatures(Map<DeviceFeature, bool> flags) => DeviceProfileState(
+    specs: specs,
+    baseTier: baseTier,
+    tier: tier,
+    motion: motion,
+    blur: flags[DeviceFeature.blur] ?? blur,
+    shaders: flags[DeviceFeature.shaders] ?? shaders,
+    particles: flags[DeviceFeature.particles] ?? particles,
+    autoplayVideo: flags[DeviceFeature.autoplayVideo] ?? autoplayVideo,
+    decorativeMotion: flags[DeviceFeature.decorativeMotion] ?? decorativeMotion,
+    imageCacheBytes: imageCacheBytes,
+    imageCacheCount: imageCacheCount,
+    diskCacheBytes: diskCacheBytes,
+    listCacheExtent: listCacheExtent,
+    lowStorage: lowStorage,
+    live: live,
+  );
+
+  /// JSON with stable keys, for logs and debug screens.
+  Map<String, Object?> toJson() => profileStateToJson(this);
 
   @override
   bool operator ==(Object other) =>

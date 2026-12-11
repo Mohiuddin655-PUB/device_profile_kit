@@ -3,6 +3,8 @@ import 'device_live_state.dart';
 import 'device_profile_state.dart';
 import 'device_specs.dart';
 import 'device_tier_budget.dart';
+import 'rules/device_override.dart';
+import 'rules/device_rule.dart';
 
 /// Turns a tier and the live conditions into a [DeviceProfileState].
 class DeviceProfilePolicy {
@@ -50,21 +52,32 @@ class DeviceProfilePolicy {
   };
 
   /// The snapshot for [baseTier] under [live] conditions.
-  DeviceProfileState resolve({required DeviceSpecs specs, required DeviceTier baseTier, required DeviceLiveState live}) {
-    final tier = baseTier.stepDown(_thermalSteps(live.thermal) + live.memoryDrops + live.jankDrops);
+  ///
+  /// [override] forces conditions for testing; [featureRules] replace the
+  /// budget's flag for each feature they name.
+  DeviceProfileState resolve({
+    required DeviceSpecs specs,
+    required DeviceTier baseTier,
+    required DeviceLiveState live,
+    DeviceOverride? override,
+    Map<DeviceFeature, DeviceRule> featureRules = const {},
+  }) {
+    // The forced conditions go into live too, so rules and presets see them.
+    final now = override?.applyTo(live) ?? live;
+    final tier = override?.tier ?? baseTier.stepDown(_thermalSteps(now.thermal) + now.memoryDrops + now.jankDrops);
     final budget = budgetFor(tier);
-    final motion = _motion(budget.motion, live);
-    final lowStorage = _isLowStorage(specs);
+    final motion = override?.motion ?? _motion(budget.motion, now);
+    final lowStorage = override?.lowStorage ?? _isLowStorage(specs);
     final diskCache = lowStorage && budget.diskCacheBytes > lowStorageDiskCacheBytes ? lowStorageDiskCacheBytes : budget.diskCacheBytes;
-    return DeviceProfileState(
+    final state = DeviceProfileState(
       specs: specs,
       baseTier: baseTier,
       tier: tier,
       motion: motion,
       blur: budget.blur,
       shaders: budget.shaders,
-      particles: budget.particles && !live.powerSave,
-      autoplayVideo: budget.autoplayVideo && !live.powerSave,
+      particles: budget.particles && !now.powerSave,
+      autoplayVideo: budget.autoplayVideo && !now.powerSave,
       // Decorative motion is the first thing to go whenever motion is cut.
       decorativeMotion: budget.decorativeMotion && motion == MotionLevel.full,
       imageCacheBytes: budget.imageCacheBytes,
@@ -72,8 +85,10 @@ class DeviceProfilePolicy {
       diskCacheBytes: diskCache,
       listCacheExtent: budget.listCacheExtent,
       lowStorage: lowStorage,
-      live: live,
+      live: now,
     );
+    if (featureRules.isEmpty) return state;
+    return state.withFeatures({for (final entry in featureRules.entries) entry.key: entry.value.resolve(state)});
   }
 
   int _thermalSteps(DeviceThermal thermal) => switch (thermal) {
