@@ -95,8 +95,10 @@ class MotionRules {
   }
 
   /// [duration] for [kind] under [state]: zero when still, shorter when a reduced essential or feedback animation.
-  Duration durationFor(MotionClass kind, Duration duration, DeviceProfileState state) {
-    final mode = modeFor(kind, state);
+  Duration durationFor(MotionClass kind, Duration duration, DeviceProfileState state) => durationForMode(kind, modeFor(kind, state), duration);
+
+  /// [duration] for [kind] running in [mode].
+  Duration durationForMode(MotionClass kind, MotionMode mode, Duration duration) {
     if (mode == MotionMode.still) return Duration.zero;
     if (mode == MotionMode.full || !shortensWhenReduced(kind)) return duration;
     return duration * reducedDurationFactor;

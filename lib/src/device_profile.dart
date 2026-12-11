@@ -8,6 +8,7 @@ import 'device_profile_state.dart';
 import 'device_tier_rules.dart';
 import 'jank_monitor.dart';
 import 'motion_rules.dart';
+import 'motion_watchdog.dart';
 import 'presets/media_preset.dart';
 import 'presets/network_preset.dart';
 import 'rules/device_override.dart';
@@ -57,8 +58,12 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
     int maxMemoryDrops = 1,
     Duration? memoryRecovery = const Duration(minutes: 5),
     Duration refreshEvery = const Duration(minutes: 1),
+    MotionWatchdogConfig motionWatchdog = const MotionWatchdogConfig(),
   }) {
     _motionRules = motionRules;
+    MotionWatchdog.i
+      ..config = motionWatchdog
+      ..onCap = (target, cap) => delegate.onMotionCapped(target.watchLabel, target.kind, cap);
     _media = media;
     _network = network;
     _keys.addAll(keys);

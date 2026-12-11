@@ -181,6 +181,24 @@ DeviceProfile.i.clearOverride();
 
 Fields left null keep the real value; an overridden tier is exact (live drops don't move it).
 
+### Per-animation watchdog
+
+Every `MotionController` of a watched class (decorative, ambient and heavy by default) is judged on
+its own: if frames turn slow while it runs, and slower than when it doesn't run, only that animation
+is cut back, full to reduced, then to still. It tries one step more after `recoverAfter`, waiting twice
+as long each time it is cut again. On only in profile and release builds by default.
+
+```dart
+await DeviceProfile.i.init(
+  motionWatchdog: const MotionWatchdogConfig(slowFrameRatio: 0.3, recoverAfter: Duration(minutes: 2)),
+);
+MotionController(kind: MotionClass.heavy, vsync: this, duration: d, debugLabel: 'reward_confetti'); // watched
+MotionController(kind: MotionClass.heavy, vsync: this, duration: d, watch: false);                  // not watched
+MotionWatchdog.i.report; // {'reward_confetti': 'reduced'}
+```
+
+`DeviceProfileDelegate.onMotionCapped(label, kind, cap)` tells the app, for logs and crash keys.
+
 ## Delegate
 
 The kit uses no packages, so anything that needs one goes through your delegate:

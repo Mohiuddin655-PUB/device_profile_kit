@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'device_profile.dart';
 import 'motion_rules.dart';
+import 'motion_watchdog.dart';
 
 enum _Intent { none, play, loop }
 
@@ -10,8 +11,9 @@ enum _Intent { none, play, loop }
 /// Start it with [play] or [loop] instead of `forward` or `repeat`: while its mode is still it rests on [stillValue],
 /// and it starts or stops by itself when the mode changes (a hot phone, battery saver, dropped frames).
 /// A reduced essential or feedback animation runs shorter; a reduced ambient or heavy one repaints at most
-/// [MotionRules.reducedFps] times a second.
-class MotionController extends AnimationController {
+/// [MotionRules.reducedFps] times a second. When [watch] is on, the [MotionWatchdog] cuts back this one animation
+/// by itself if frames turn slow while it runs, and lets it try again later.
+class MotionController extends AnimationController implements MotionWatchTarget {
   /// Creates a controller for an animation of [kind].
   MotionController({
     required this.kind,
@@ -23,21 +25,25 @@ class MotionController extends AnimationController {
     super.lowerBound,
     super.upperBound,
     super.debugLabel,
+    bool watch = true,
   }) : _duration = duration,
        _reverseDuration = reverseDuration,
        _mode = DeviceProfile.i.motionFor(kind),
        super(duration: DeviceProfile.i.motionDurationFor(kind, duration)) {
     if (reverseDuration != null) this.reverseDuration = DeviceProfile.i.motionDurationFor(kind, reverseDuration);
     DeviceProfile.i.addListener(_onProfile);
+    if (watch) MotionWatchdog.i.watch(this);
   }
 
   /// What the animation is for.
+  @override
   final MotionClass kind;
 
   final Duration _duration;
   final Duration? _reverseDuration;
   final double? _stillValue;
   MotionMode _mode;
+  MotionMode _cap = MotionMode.full;
   _Intent _intent = _Intent.none;
   bool _loopReverse = false;
   final Stopwatch _clock = Stopwatch()..start();
@@ -76,13 +82,25 @@ class MotionController extends AnimationController {
     return TickerFuture.complete();
   }
 
+  @override
+  String get watchLabel => debugLabel ?? kind.name;
+
+  @override
+  void capMotion(MotionMode cap) {
+    _cap = cap;
+    _onProfile();
+  }
+
   void _onProfile() {
-    final mode = DeviceProfile.i.motionFor(kind);
+    final allowed = DeviceProfile.i.motionFor(kind);
+    // The lower of what the device allows and what the watchdog left this animation.
+    final mode = allowed.index < _cap.index ? allowed : _cap;
     if (mode == _mode) return;
     _mode = mode;
-    duration = DeviceProfile.i.motionDurationFor(kind, _duration);
+    final rules = DeviceProfile.i.motionRules;
+    duration = rules.durationForMode(kind, mode, _duration);
     final reverse = _reverseDuration;
-    if (reverse != null) reverseDuration = DeviceProfile.i.motionDurationFor(kind, reverse);
+    if (reverse != null) reverseDuration = rules.durationForMode(kind, mode, reverse);
     if (_intent == _Intent.none) return;
     if (_mode == MotionMode.still) {
       _rest();
@@ -109,6 +127,7 @@ class MotionController extends AnimationController {
 
   @override
   void dispose() {
+    MotionWatchdog.i.unwatch(this);
     DeviceProfile.i.removeListener(_onProfile);
     super.dispose();
   }

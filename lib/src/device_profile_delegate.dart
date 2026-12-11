@@ -1,6 +1,7 @@
 import 'device_enums.dart';
 import 'device_profile_state.dart';
 import 'device_specs.dart';
+import 'motion_rules.dart';
 
 /// Hooks the app gives the kit for work that needs its own packages
 /// (remote config, analytics, crash reports). Every method has a no-op default.
@@ -14,6 +15,10 @@ abstract class DeviceProfileDelegate {
 
   /// Called whenever the snapshot really changes, and once after `init`.
   void onProfileChanged(DeviceProfileState state, DeviceProfileReason reason) {}
+
+  /// Called when the watchdog cuts one animation back ([MotionMode.reduced] or [MotionMode.still]) because frames
+  /// turned slow while it ran, or allows it more again ([MotionMode.full] lifts the cut).
+  void onMotionCapped(String label, MotionClass kind, MotionMode cap) {}
 
   /// Called when something failed and a fallback was used.
   void onError(String code, Object error, StackTrace stack) {}

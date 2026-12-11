@@ -19,6 +19,7 @@ export 'src/device_tier_rules.dart';
 export 'src/jank_monitor.dart';
 export 'src/motion_controller.dart';
 export 'src/motion_rules.dart';
+export 'src/motion_watchdog.dart';
 export 'src/motion_widgets.dart';
 export 'src/presets/media_preset.dart';
 export 'src/presets/network_preset.dart';

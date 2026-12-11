@@ -1,3 +1,9 @@
+## 0.4.0
+
+* `MotionWatchdog`: judges each watched `MotionController` on its own and cuts back only the animation that
+  makes frames slow (full, reduced, still), trying again later with a growing wait. `MotionWatchdogConfig` in
+  `init`, `watch:` on the controller, `onMotionCapped` on the delegate, `MotionRules.durationForMode`.
+
 ## 0.3.0
 
 * New native signals in `DeviceSpecs`: battery level and charging, network type, metered and
