@@ -1,3 +1,12 @@
+## 0.5.0
+
+* `DeviceBudget` (`DeviceProfile.i.budget`): features that run at the same time share the device by percent.
+  `DeviceLoad(share, priority, reducedShare, group)` and `DeviceBudgetPreset` (tier capacities 40/70/100,
+  cuts for battery saver, low battery and data saver, and group limits such as 1/2/4 videos and 2/4/8 sounds).
+  The lowest priority features run reduced, then are skipped, and come back when there is room.
+* `DeviceBudgetGate`, `acquire` / `release` slots, `wouldRun`, `report`; `MotionController(budget:)` holds
+  room only while it runs. The budget starts only when the app first uses it.
+
 ## 0.4.0
 
 * `MotionWatchdog`: judges each watched `MotionController` on its own and cuts back only the animation that

@@ -199,6 +199,50 @@ MotionWatchdog.i.report; // {'reward_confetti': 'reduced'}
 
 `DeviceProfileDelegate.onMotionCapped(label, kind, cap)` tells the app, for logs and crash keys.
 
+## Load budget (percent)
+
+You don't need to know what is normal on each phone. Give each heavy feature its **share**, the percent
+of the strongest phone it uses while it runs, and its **priority** (0..100). Each tier carries a percent
+of the strongest phone (low 40, mid 70, high 100). Battery saver, a low battery and data saver take
+points off, and heat and memory pressure lower the tier. When the running features add up to more than
+that, the lowest priority ones run reduced (half their share by default), then are skipped. They come
+back as soon as there is room. Priority 100 is never cut.
+
+Groups limit how many of one kind run at once, whatever their share: by default 1/2/4 videos and 2/4/8
+sounds by tier. A hot phone is on a lower tier, so it plays fewer at once.
+
+```dart
+await DeviceProfile.i.init(
+  budget: const DeviceBudgetPreset(loads: {
+    'video_call': DeviceLoad(share: 40, priority: 100),
+    'wallpaper_video': DeviceLoad(share: 30, priority: 30, group: DeviceGroups.video),
+    'feed_video': DeviceLoad(share: 10, priority: 60, group: DeviceGroups.video),
+    'voice_note': DeviceLoad(share: 5, priority: 80, group: DeviceGroups.audio),
+    'confetti': DeviceLoad(share: 20, priority: 10, reducedShare: 8),
+  }),
+);
+
+// A widget holds its room while on screen.
+DeviceBudgetGate(feature: 'wallpaper_video', child: videoBg, skipped: imageBg);
+
+// A player holds it while playing.
+final slot = DeviceProfile.i.budget.acquire('feed_video');
+slot.addListener(() => slot.value == DeviceLoadMode.skipped ? player.pause() : player.play());
+slot.release(); // when it stops
+
+// An animation holds it only while it runs.
+MotionController(kind: MotionClass.heavy, vsync: this, duration: d, budget: 'confetti')..play();
+
+DeviceProfile.i.budget.wouldRun('confetti'); // ask before starting
+DeviceProfile.i.budget.report;               // {video_call: full, confetti: skipped}
+```
+
+| | low | mid | high |
+|---|---|---|---|
+| Capacity | 40% | 70% | 100% |
+| Videos at once | 1 | 2 | 4 |
+| Sounds at once | 2 | 4 | 8 |
+
 ## Delegate
 
 The kit uses no packages, so anything that needs one goes through your delegate:

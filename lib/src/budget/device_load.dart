@@ -1,0 +1,114 @@
+import '../device_enums.dart';
+import '../device_profile_state.dart';
+import '../rules/device_value.dart';
+
+/// Group names the kit knows a default limit for.
+abstract final class DeviceGroups {
+  /// Videos playing at once; each holds a hardware decoder and heats the phone.
+  static const String video = 'video';
+
+  /// Sounds playing at once.
+  static const String audio = 'audio';
+}
+
+/// How a feature in the [DeviceBudget] runs right now, from least to most.
+enum DeviceLoadMode {
+  /// Left out: the device has no room for it now.
+  skipped,
+
+  /// Runs lighter, at its reduced share.
+  reduced,
+
+  /// Runs as designed.
+  full,
+}
+
+/// What one feature costs and how much it matters, in percent, so no device numbers are needed.
+///
+/// [share] is the part of the strongest phone's capacity the feature uses while it runs (a video call 40,
+/// confetti 10). [priority] 0..100 decides who keeps their room when the device has too little: the highest
+/// goes first, and 100 is never skipped or cut back.
+class DeviceLoad {
+  /// Creates a load. [reducedShare] defaults to half of [share]; 0 means the feature has no lighter version.
+  const DeviceLoad({required this.share, required this.priority, this.reducedShare, this.group})
+    : assert(share >= 0 && share <= 100, 'share is a percent'),
+      assert(priority >= 0 && priority <= 100, 'priority is a percent');
+
+  /// Percent of the strongest phone's capacity used while running in full.
+  final double share;
+
+  /// Percent used while running reduced.
+  final double? reducedShare;
+
+  /// 0..100; 100 always runs in full.
+  final double priority;
+
+  /// A group with a limit on how many may run at once, such as [DeviceGroups.video]; the rest are skipped.
+  final String? group;
+
+  /// The share while reduced.
+  double get lightShare => reducedShare ?? share / 2;
+
+  /// Whether this load always runs in full.
+  bool get essential => priority >= 100;
+}
+
+/// The app's features and how much of the device each one may take, all in percent.
+class DeviceBudgetPreset {
+  /// Creates a preset. Capacities are the percent of the strongest phone each tier can carry at once.
+  const DeviceBudgetPreset({
+    this.loads = const {},
+    this.lowCapacity = 40,
+    this.midCapacity = 70,
+    this.highCapacity = 100,
+    this.powerSaveCut = 15,
+    this.lowBatteryCut = 10,
+    this.lowBatteryLevel = 0.15,
+    this.dataSaverCut = 0,
+    this.groupLimits = const {DeviceGroups.video: DeviceValue(low: 1, mid: 2, high: 4), DeviceGroups.audio: DeviceValue(low: 2, mid: 4, high: 8)},
+  });
+
+  /// How many of each group may run at once, by tier. A hot or short-of-memory phone is on a lower tier,
+  /// so it gets the lower limit. A group left out has no limit.
+  final Map<String, DeviceValue<int>> groupLimits;
+
+  /// Each feature's load, by the name it is started with.
+  final Map<String, DeviceLoad> loads;
+
+  /// Capacity of a low tier device, in percent of the strongest.
+  final double lowCapacity;
+
+  /// Capacity of a mid tier device, in percent of the strongest.
+  final double midCapacity;
+
+  /// Capacity of a high tier device, in percent of the strongest.
+  final double highCapacity;
+
+  /// Percent points taken off while battery saver is on.
+  final double powerSaveCut;
+
+  /// Percent points taken off while the battery is low and not charging.
+  final double lowBatteryCut;
+
+  /// The battery level (0..1) counted as low.
+  final double lowBatteryLevel;
+
+  /// Percent points taken off while data saver or Low Data Mode is on.
+  final double dataSaverCut;
+
+  /// What the device can carry now, in percent of the strongest phone. Heat and memory
+  /// pressure already lower the tier, so they count through it.
+  double capacityFor(DeviceProfileState state) {
+    final live = state.live;
+    var capacity = switch (state.tier) {
+      DeviceTier.low => lowCapacity,
+      DeviceTier.mid => midCapacity,
+      DeviceTier.high => highCapacity,
+    };
+    if (live.powerSave) capacity -= powerSaveCut;
+    final battery = live.battery;
+    if (battery.known && !battery.charging && battery.level < lowBatteryLevel) capacity -= lowBatteryCut;
+    if (live.connection.dataSaver) capacity -= dataSaverCut;
+    return capacity < 0 ? 0 : capacity;
+  }
+}

@@ -1,6 +1,9 @@
 /// Device capability tiers and live conditions for smooth Flutter apps.
 library;
 
+export 'src/budget/device_budget.dart';
+export 'src/budget/device_budget_gate.dart';
+export 'src/budget/device_load.dart';
 export 'error_codes/device_profile_errors.dart';
 export 'keys/device_profile_json_keys.dart';
 export 'keys/device_profile_keys.dart';

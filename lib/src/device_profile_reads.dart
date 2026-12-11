@@ -1,3 +1,4 @@
+import 'budget/device_budget.dart';
 import 'device_enums.dart';
 import 'device_profile.dart';
 import 'device_specs.dart';
@@ -5,6 +6,9 @@ import 'device_specs.dart';
 /// Shortcuts to the current snapshot's fields, so `DeviceProfile.i.tier` reads
 /// like a property.
 extension DeviceProfileReads on DeviceProfile {
+  /// Shares the device among features running at the same time, by percent.
+  DeviceBudget get budget => DeviceBudget.i;
+
   /// The specs the snapshot was made from.
   DeviceSpecs get specs => value.specs;
 
