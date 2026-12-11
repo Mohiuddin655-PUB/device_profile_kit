@@ -39,7 +39,10 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   /// the same future until [dispose]. Needs the Flutter binding initialised.
   ///
   /// [featureRules] replace the default flag of each feature they name;
-  /// [keys] replace `DeviceKey` defaults by name.
+  /// [keys] replace `DeviceKey` defaults by name; [memoryRecovery] is how long
+  /// without memory pressure before a memory drop steps back up (null keeps
+  /// it for the session); the specs that drift are read again on resume at
+  /// most once per [refreshEvery].
   Future<void> init({
     DeviceProfileDelegate delegate = const NoopDeviceProfileDelegate(),
     DeviceTierRules rules = const DeviceTierRules(),
@@ -52,6 +55,8 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
     Map<DeviceFeature, DeviceRule> featureRules = const {},
     Map<String, DeviceResolver<Object?>> keys = const {},
     int maxMemoryDrops = 1,
+    Duration? memoryRecovery = const Duration(minutes: 5),
+    Duration refreshEvery = const Duration(minutes: 1),
   }) {
     _motionRules = motionRules;
     _media = media;
@@ -65,6 +70,8 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
         jank: jank,
         specsTimeout: specsTimeout,
         maxMemoryDrops: maxMemoryDrops,
+        memoryRecovery: memoryRecovery,
+        refreshEvery: refreshEvery,
         featureRules: featureRules,
         override: _override,
         onState: _onState,
@@ -81,6 +88,10 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
 
   /// Asks the delegate for its forced tier again, such as after remote config loads.
   void refreshForcedTier() => _engine?.refreshForcedTier();
+
+  /// Reads the specs that drift (free disk, available RAM, battery, network)
+  /// again now; resumes do it by themselves at most once per `refreshEvery`.
+  Future<void> refreshSpecs() => _engine?.refreshSpecs() ?? Future<void>.value();
 
   /// The test override in use, if any; set it with `override` and `clearOverride`.
   DeviceOverride? get currentOverride => _override;

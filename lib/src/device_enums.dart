@@ -86,7 +86,7 @@ enum DeviceProfileReason {
   /// Reduce motion or the animation scale changed.
   motion,
 
-  /// The system ran short of memory.
+  /// The system ran short of memory, or stayed calm long enough after it.
   memoryPressure,
 
   /// Too many slow frames, or smooth again after them.
@@ -103,4 +103,7 @@ enum DeviceProfileReason {
 
   /// A test override was set or cleared.
   override,
+
+  /// The drifting specs (free disk, available RAM, battery, network) were read again.
+  refresh,
 }

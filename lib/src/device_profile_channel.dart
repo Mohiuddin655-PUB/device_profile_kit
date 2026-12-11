@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../keys/device_profile_keys.dart';
@@ -30,10 +31,20 @@ class DeviceProfileChannel {
   static const MethodChannel _method = MethodChannel(DeviceProfileKeys.methodChannel);
   static const EventChannel _signals = EventChannel(DeviceProfileKeys.signalsChannel);
 
+  /// Whether the native side exists here; elsewhere (web, desktop) the kit
+  /// quietly keeps its mid-tier defaults.
+  static bool get isSupported => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
   /// Reads the device's specs.
   Future<DeviceSpecs> specs() async {
     final map = await _method.invokeMapMethod<Object?, Object?>(DeviceProfileKeys.specsMethod);
     return DeviceSpecs.fromMap(map ?? const <Object?, Object?>{});
+  }
+
+  /// Reads only the specs that drift: available RAM, free disk, battery, network.
+  Future<Map<Object?, Object?>> refresh() async {
+    final map = await _method.invokeMapMethod<Object?, Object?>(DeviceProfileKeys.refreshMethod);
+    return map ?? const <Object?, Object?>{};
   }
 
   /// Live condition changes; listening starts the native observers.

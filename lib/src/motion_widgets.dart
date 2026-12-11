@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 
 import 'device_profile.dart';
-import 'device_profile_state.dart';
 import 'motion_rules.dart';
+import 'widgets/device_profile_selector.dart';
 
-/// Rebuilds [builder] with the current [MotionMode] of [kind] whenever it changes.
+/// Rebuilds [builder] with the current [MotionMode] of [kind], only when that mode changes.
 class MotionBuilder extends StatelessWidget {
   /// Creates a builder.
   const MotionBuilder({super.key, required this.kind, required this.builder});
@@ -17,9 +17,9 @@ class MotionBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<DeviceProfileState>(
-      valueListenable: DeviceProfile.i,
-      builder: (context, state, _) => builder(context, DeviceProfile.i.motionRules.modeFor(kind, state)),
+    return DeviceProfileSelector<MotionMode>(
+      select: (state) => DeviceProfile.i.motionRules.modeFor(kind, state),
+      builder: (context, mode, _) => builder(context, mode),
     );
   }
 }

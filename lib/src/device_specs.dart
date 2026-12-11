@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../keys/device_profile_keys.dart';
 import 'signals/device_accessibility.dart';
 import 'signals/device_battery.dart';
@@ -166,6 +168,14 @@ class DeviceSpecs {
     DeviceProfileKeys.standbyBucket: standbyBucket,
     DeviceProfileKeys.backgroundRestricted: backgroundRestricted,
   };
+
+  /// These specs with [fresh] native values laid over them; null when nothing changed.
+  DeviceSpecs? merge(Map<Object?, Object?> fresh) {
+    if (fresh.isEmpty) return null;
+    final old = toJson();
+    final merged = <Object?, Object?>{...old, ...fresh};
+    return mapEquals<Object?, Object?>(merged, old) ? null : DeviceSpecs.fromMap(merged);
+  }
 
   @override
   String toString() =>

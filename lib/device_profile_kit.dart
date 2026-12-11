@@ -31,3 +31,4 @@ export 'src/signals/device_accessibility.dart';
 export 'src/signals/device_battery.dart';
 export 'src/signals/device_connection.dart';
 export 'src/signals/device_display.dart';
+export 'src/widgets/device_profile_selector.dart';

@@ -6,6 +6,9 @@ abstract final class DeviceProfileErrors {
   /// Reading the specs took too long; the profile fell back to the mid tier.
   static const String specsTimeout = 'device_profile/specs_timeout';
 
+  /// Reading the drifting specs again failed; the profile keeps the last ones.
+  static const String refreshFailed = 'device_profile/refresh_failed';
+
   /// The live signals stream failed; the profile keeps its last state.
   static const String signalsFailed = 'device_profile/signals_failed';
 
