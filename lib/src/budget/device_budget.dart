@@ -82,6 +82,18 @@ class DeviceBudget extends ChangeNotifier {
   /// The running features and how each runs, for debugging and reports.
   Map<String, String> get report => {for (final slot in _slots) slot.feature: slot.value.name};
 
+  /// Releases every slot and goes back to the default preset, so tests start clean.
+  @visibleForTesting
+  void resetForTest() {
+    for (final slot in [..._slots]) {
+      slot.release();
+    }
+    _turns.clear();
+    _rotation?.cancel();
+    _rotation = null;
+    configure(const DeviceBudgetPreset());
+  }
+
   int _tick() => ++_next;
 
   void _release(DeviceBudgetSlot slot) {

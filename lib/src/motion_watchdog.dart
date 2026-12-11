@@ -114,6 +114,25 @@ class MotionWatchdog {
       if (entry.value.cap != MotionMode.full) entry.key.watchLabel: entry.value.cap.name,
   };
 
+  /// Feeds [timings] as if the engine reported them, so tests can drive the judging.
+  @visibleForTesting
+  void addTimingsForTest(List<FrameTiming> timings) => _onTimings(timings);
+
+  /// Forgets every watched animation, the baseline and the callbacks, so tests start clean.
+  @visibleForTesting
+  void resetForTest() {
+    for (final watch in _watched.values) {
+      watch.recover?.cancel();
+    }
+    _watched.clear();
+    _baseFrames = 0;
+    _baseSlow = 0;
+    if (_listening) SchedulerBinding.instance.removeTimingsCallback(_onTimings);
+    _listening = false;
+    config = const MotionWatchdogConfig();
+    onCap = null;
+  }
+
   void _onTimings(List<FrameTiming> timings) {
     final running = [
       for (final entry in _watched.entries)

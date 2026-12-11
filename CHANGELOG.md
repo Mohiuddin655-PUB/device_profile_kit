@@ -1,3 +1,9 @@
+## 0.7.1
+
+* Unit and widget tests for the tier rules, the policy, motion rules, rules and keys, the load budget
+  (rotation, lists and grids), `MotionController` and the per-animation watchdog; test-only seams
+  `DeviceBudget.resetForTest`, `MotionWatchdog.resetForTest` and `MotionWatchdog.addTimingsForTest`.
+
 ## 0.7.0
 
 * The latest picked member of a group plays first, below only priority 100 (`acquire(latest:)`, `slot.bump()`).
