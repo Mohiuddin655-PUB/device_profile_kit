@@ -2,10 +2,11 @@
 
 Keeps a Flutter app smooth on every phone. It reads the device's capability natively,
 sorts it into a `low`, `mid` or `high` tier, follows live conditions (heat, battery saver,
-reduce motion, memory pressure, slow frames) and gives one snapshot that says which
-animations, heavy effects, video autoplay and cache sizes to use.
+battery, network, accessibility, memory pressure, slow frames) and gives one snapshot that
+says which animations, effects, media sizes, page sizes and caches to use.
 
-Android and iOS. No dependencies besides Flutter. No personal data is read or sent.
+Android and iOS. No dependencies besides Flutter. No personal data is read or sent. On web,
+desktop or without the native side it quietly keeps mid-tier defaults.
 
 ## Start
 
@@ -26,26 +27,117 @@ Call `DeviceProfile.i.dispose()` to stop every listener; `init` may be called ag
 
 ```dart
 final profile = DeviceProfile.i;
-profile.tier;                                       // DeviceTier.low / mid / high
-profile.motion;                                     // MotionLevel.full / reduced / off
+profile.tier;                                   // DeviceTier.low / mid / high
+profile.motion;                                 // MotionLevel.full / reduced / off
 profile.allows(DeviceFeature.blur);
-profile.motionDuration(const Duration(milliseconds: 300)); // zero when motion is off
-profile.listCacheExtent;  // ScrollCacheExtent.pixels(...) for lists
-profile.diskCacheBytes;                             // for your disk image cache
-profile.specs;                                      // the raw DeviceSpecs
+profile.pick(low: 12, mid: 24, high: 48);       // mid falls back to low when left out
+profile.listCacheExtent;                        // ScrollCacheExtent.pixels(...) for lists
+profile.specs;                                  // the raw DeviceSpecs
+profile.value.live;                             // DeviceLiveState: battery, connection, heat…
+profile.value.toJson();                         // stable keys, for logs and debug screens
 ```
 
-`DeviceProfile.i` is a `ValueListenable<DeviceProfileState>`, so you can listen to it,
-or use the widgets:
+`DeviceProfile.i` is a `ValueListenable<DeviceProfileState>`, so you can listen to it.
+
+## Signals
+
+| Signal | In `specs` | Live | Android | iOS |
+|---|---|---|---|---|
+| RAM, cores, clock, disk, OS, model | yes | free disk and RAM on resume | yes | no clock |
+| Thermal, battery saver | yes | yes | API 29+ thermal | yes |
+| Reduce motion, animation scale | yes | yes | animator scale | Reduce Motion |
+| Battery level (5% steps), charging | `battery` | yes | yes | -1 on simulator |
+| Network type, metered, Data Saver | `connection` | yes | ConnectivityManager | NWPathMonitor (Low Data Mode) |
+| Refresh rate, size, density | `display` | no | max mode | max FPS |
+| Bold text, high contrast, font scale | `accessibility` | yes | bold API 31+, contrast best effort | yes |
+| Standby bucket | `standbyBucket` | no | API 28+ | 0 |
+| Background restricted | `backgroundRestricted` | no | API 28+ | Background App Refresh off |
+
+Memory pressure and jank drop the tier while they last. Android needs only
+`ACCESS_NETWORK_STATE`, a normal permission with no prompt.
+
+## Rules
+
+A `DeviceRule` says when something may run. Every condition is off until you name it:
 
 ```dart
-DeviceProfileBuilder(builder: (context, state) => Text(state.tier.name));
+const videoWallpaper = DeviceRule(minTier: DeviceTier.high, offOnPowerSave: true, offOnDataSaver: true);
+DeviceProfile.i.check(videoWallpaper);
 
-DeviceFeatureGate(
-  feature: DeviceFeature.blur,
-  fallback: const ColoredBox(color: Colors.black54),
-  child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8), child: const SizedBox.expand()),
+// Your own last check; a top-level function keeps the rule const.
+bool cool(DeviceProfileState s) => s.live.thermal == DeviceThermal.normal;
+const glow = DeviceRule(offOnLowBattery: true, lowBatteryLevel: 0.15, when: cool);
+```
+
+Conditions: `minTier`, `maxTier`, `offOnPowerSave`, `offWhenHot`, `offOnMetered`,
+`offOnDataSaver`, `offOnLowBattery` (with `lowBatteryLevel`, never while charging),
+`offOnReduceMotion`, `offOnLowStorage`, `when`.
+
+Replace the default rule of any `DeviceFeature`:
+
+```dart
+DeviceProfile.i.init(featureRules: {DeviceFeature.blur: DeviceRule(minTier: DeviceTier.high, offWhenHot: true)});
+```
+
+## Values and keys
+
+`DeviceValue` gives a value per tier. A `DeviceKey` names a typed setting with its default,
+which the app can replace by name, such as from remote config:
+
+```dart
+const pageSize = DeviceKey<int>('page_size', DeviceValue(low: 20, mid: 40, high: 80));
+const wallpaperVideo = DeviceKey<bool>('chat_wallpaper_video', DeviceRule(minTier: DeviceTier.high));
+
+DeviceProfile.i.valueOf(pageSize);      // int
+DeviceProfile.i.check(wallpaperVideo);  // bool
+
+DeviceProfile.i.init(keys: {'page_size': DeviceValue(low: 10, high: 40)});
+DeviceProfile.i.setKeys({'chat_wallpaper_video': DeviceRule(minTier: DeviceTier.mid)}); // later; listeners are told
+```
+
+A replacement that gives the wrong type is ignored (and asserts in debug). Rules, values,
+keys and presets all implement `DeviceResolver<T>`; implement it for your own answers.
+
+## Presets
+
+Plain const objects; copy and change any field.
+
+```dart
+DeviceProfile.i.media.videoMaxHeight;   // MediaBudget
+DeviceProfile.i.network.pageSize;       // NetworkBudget
+
+DeviceProfile.i.init(
+  media: MediaPreset(low: MediaPreset.lowBudget.copyWith(prefetchCount: 0)),
+  network: const NetworkPreset(prefetchOnMetered: false),
 );
+```
+
+| Preset field | low | mid | high | Cut back when |
+|---|---|---|---|---|
+| `media.autoplayVideo` | off | on | on | battery saver, hot, Data Saver, battery < 20% |
+| `media.videoMaxHeight` | 480 | 720 | 1080 | metered: 720; Data Saver or battery saver: 480 |
+| `media.imageScale` (decode size) | 0.5 | 0.75 | 1 | |
+| `media.prefetchCount` | 1 | 3 | 5 | Data Saver or battery saver: 1 |
+| `network.pageSize` | 15 | 30 | 50 | |
+| `network.imageScale` (download size) | 0.5 | 0.75 | 1 | Data Saver: 0.5 |
+| `network.prefetch` | off | on | on | offline, Data Saver; metered if `prefetchOnMetered` is false |
+| blur | off | on | on | |
+| shaders | off | off | on | |
+| particles | off | on | on | battery saver |
+| image cache | 50 MB / 300 | 100 MB / 600 | 200 MB / 1000 | |
+| disk cache | 100 MB | 250 MB | 500 MB | low storage: 50 MB |
+| `listCacheExtent` | 250 | 500 | 1000 | |
+
+## Widgets
+
+Each rebuilds only when its own answer changes, so a battery step or a network switch
+doesn't rebuild what it doesn't touch.
+
+```dart
+DeviceFeatureGate(feature: DeviceFeature.blur, fallback: const ColoredBox(color: Colors.black54), child: blurred);
+DeviceRuleGate(rule: wallpaperVideo, fallback: stillWallpaper, child: videoWallpaper);
+DeviceProfileBuilder(select: (s) => s.tier, builder: (context, state) => Text(state.tier.name));
+DeviceProfileSelector<int>(select: (s) => s.valueOf(pageSize), builder: (context, size, _) => Feed(pageSize: size));
 ```
 
 ## Animations
@@ -65,21 +157,29 @@ Animations off or reduce motion on the phone makes every class still. Battery sa
 stops decorative and ambient motion and cuts heavy motion back.
 
 ```dart
-// Swap the animated widget for its still look.
 MotionGate(kind: MotionClass.ambient, still: const BackgroundStill(), child: const BackgroundWaves());
 
-// Drive your own animation: play / loop instead of forward / repeat.
 final waves = MotionController(kind: MotionClass.decorative, vsync: this, duration: const Duration(seconds: 4));
 waves.loop(reverse: true); // rests on its end while still, starts again by itself when allowed
 
-// Build per mode, such as fewer particles when reduced.
 MotionBuilder(kind: MotionClass.heavy, builder: (context, mode) => Confetti(count: mode == MotionMode.full ? 120 : 40));
 
-// Durations for implicit animations.
 DeviceProfile.i.motionDurationFor(MotionClass.essential, const Duration(milliseconds: 300));
 ```
 
 Change the table with `DeviceProfile.i.init(motionRules: MotionRules(low: {...}))`.
+
+## Testing other devices
+
+See a low-end, hot or saving device on a strong phone; every listener and widget follows:
+
+```dart
+DeviceProfile.i.override(tier: DeviceTier.low);
+DeviceProfile.i.override(thermal: DeviceThermal.hot, dataSaver: true, batteryLevel: 0.1);
+DeviceProfile.i.clearOverride();
+```
+
+Fields left null keep the real value; an overridden tier is exact (live drops don't move it).
 
 ## Delegate
 
@@ -103,11 +203,15 @@ After remote config loads, call `DeviceProfile.i.refreshForcedTier()`.
 
 ## Tuning
 
-`init` takes `DeviceTierRules` (tier thresholds), `DeviceProfilePolicy` (what each tier
-may use, via `DeviceTierBudget`, plus thermal and storage rules), `JankConfig` (frame
-windows, slow-frame share, cooldown, max drops) and `specsTimeout`.
+`init` takes `DeviceTierRules` (tier thresholds), `DeviceProfilePolicy` (what each tier may use,
+via `DeviceTierBudget`, plus thermal and storage rules), `JankConfig`, `MotionRules`,
+`MediaPreset`, `NetworkPreset`, `featureRules`, `keys`, `specsTimeout`, `maxMemoryDrops`,
+`memoryRecovery` and `refreshEvery`.
 
 Live rules by default: hot drops one tier, critical two; battery saver keeps motion at most
-reduced and stops particles and autoplay; reduce motion or a zero animation scale turns
-motion off; memory pressure drops one tier for the rest of the session; steady jank drops a
-tier, at most twice per session with a 30 s cooldown.
+reduced and stops particles and autoplay; reduce motion or a zero animation scale turns motion
+off; memory pressure drops one tier and steps back up after 5 minutes without it. Jank is
+watched in profile and release builds after a 5 s warm-up, only while the app is in front:
+steady slow frames drop a tier (at most twice, 30 s apart) and 10 smooth windows in a row step
+it back up while drops are left. Free disk, RAM, battery and network are read again on resume
+at most once a minute, or with `DeviceProfile.i.refreshSpecs()`.
