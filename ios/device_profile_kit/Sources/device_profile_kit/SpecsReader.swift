@@ -48,6 +48,8 @@ enum SpecsReader {
 
   // The hardware id (such as iPhone15,2) says more than UIDevice's generic "iPhone".
   private static func machineId() -> String {
+    // The simulator's utsname is the Mac's CPU; the simulated model comes from its environment.
+    if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return simulated }
     var info = utsname()
     uname(&info)
     return withUnsafeBytes(of: &info.machine) { buffer in
