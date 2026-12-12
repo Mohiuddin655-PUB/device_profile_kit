@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:device_profile_kit/device_profile_kit.dart';
 import 'package:flutter/animation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,13 +45,13 @@ void main() {
     final controller = AnimationController(vsync: const TestVSync(), duration: run);
     var resumed = 0;
     final attachment = controller.attachMotion(MotionClass.ambient, onResume: () => resumed++, watch: false);
-    controller.repeat();
+    unawaited(controller.repeat());
     expect(controller.isAnimating, isTrue);
     DeviceProfile.i.override(tier: DeviceTier.low);
     expect(attachment.mode, MotionMode.still);
     expect(controller.isAnimating, isFalse);
     expect(controller.value, 1);
-    controller.forward(from: 0);
+    unawaited(controller.forward(from: 0));
     expect(controller.isAnimating, isFalse, reason: 'held still even when the app starts it');
     DeviceProfile.i.override(tier: DeviceTier.high);
     expect(resumed, 1);

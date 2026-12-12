@@ -37,7 +37,7 @@ void main() {
     final attachment = controller.attachMotion(MotionClass.ambient, label: 'listen_shimmer', repeats: true);
     final heard = <MotionMode>[];
     attachment.modeListenable.addListener(() => heard.add(attachment.modeListenable.value));
-    controller.repeat();
+    unawaited(controller.repeat());
     MotionWatchdog.i
       ..addTimingsForTest(frames(60, slowShare: 1))
       ..addTimingsForTest(frames(60, slowShare: 1));

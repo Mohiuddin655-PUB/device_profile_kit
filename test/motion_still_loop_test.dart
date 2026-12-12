@@ -42,7 +42,7 @@ void main() {
       final controller = AnimationController(vsync: tester, duration: run);
       final attachment = controller.attachMotion(MotionClass.ambient, watch: false, repeats: true);
       expect(controller.duration, run);
-      controller.repeat();
+      unawaited(controller.repeat());
       // A plain repeat reports its status before its ticker starts, so it settles on its first frame.
       await tester.pump();
       expect(controller.isAnimating, isFalse);
@@ -57,7 +57,8 @@ void main() {
       DeviceProfile.i.override(tier: DeviceTier.low);
       expect(run.motion(MotionClass.decorative), Duration.zero, reason: 'one-off runs still skip to the end');
       expect(run.motionLoop(MotionClass.decorative), run);
-      final controller = AnimationController(vsync: tester, duration: run.motionLoop(MotionClass.decorative))..repeat();
+      final controller = AnimationController(vsync: tester, duration: run.motionLoop(MotionClass.decorative));
+      unawaited(controller.repeat());
       await tester.pump(run);
       expect(tester.takeException(), isNull);
       controller.dispose();

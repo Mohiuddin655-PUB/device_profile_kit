@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:device_profile_kit/device_profile_kit.dart';
 import 'package:flutter/animation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +16,7 @@ Future<(int, List<double>, List<AnimationStatus>)> runThrough(WidgetTester teste
   view
     ..addListener(onTick)
     ..addStatusListener(statuses.add);
-  controller.forward(from: 0);
+  unawaited(controller.forward(from: 0));
   var frames = 0;
   while (controller.isAnimating) {
     await tester.pump(const Duration(milliseconds: 8));
