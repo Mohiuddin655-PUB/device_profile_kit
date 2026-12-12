@@ -1,6 +1,6 @@
 name: device_profile_kit
 description: "Sizes animations, effects, media and caches to each phone: a native low, mid or high tier that follows heat, battery, memory and jank on Android and iOS."
-version: 1.4.0
+version: 1.4.1
 homepage: https://github.com/Mohiuddin655-PUB/device_profile_kit
 repository: https://github.com/Mohiuddin655-PUB/device_profile_kit
 issue_tracker: https://github.com/Mohiuddin655-PUB/device_profile_kit/issues
@@ -12,7 +12,7 @@ topics:
   - adaptive
 
 environment:
-  sdk: ^3.13.2
+  sdk: ^3.12.0
   flutter: '>=3.44.0'
 
 dependencies:

@@ -1,3 +1,7 @@
+## 1.4.1
+
+* Dart 3.12 minimum, so Flutter 3.44 (the stated minimum) can resolve the package.
+
 ## 1.4.0
 
 * Fix: a `MotionController`, an attached controller or a `motionLoop` duration is never zero while still, so
