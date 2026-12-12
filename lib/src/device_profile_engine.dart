@@ -15,13 +15,17 @@ import 'device_tier_rules.dart';
 import 'jank_monitor.dart';
 import 'live_drops.dart';
 import 'live_signals.dart';
+import 'network/network_quality_config.dart';
+import 'network/network_quality_meter.dart';
 import 'rules/device_override.dart';
 import 'rules/device_rule.dart';
 import 'fresh_live.dart';
+import 'signal_demand.dart';
 import 'spec_drift.dart';
 import 'specs_refresher.dart';
 import 'specs_retry.dart';
 
+part 'device_profile_engine_quality.dart';
 part 'device_profile_engine_specs.dart';
 
 /// Reads specs, follows live signals and jank, and reports each new snapshot.
@@ -45,6 +49,7 @@ class DeviceProfileEngine {
     this.channel = const DeviceProfileChannel(),
     this.onMemoryPressure,
     this.retryDelays = SpecsRetry.defaultDelays,
+    this.networkQuality = const NetworkQualityConfig(),
   });
 
   /// The app's hooks.
@@ -86,6 +91,11 @@ class DeviceProfileEngine {
   /// Native channels.
   final DeviceProfileChannel channel;
 
+  /// Network quality thresholds and window.
+  final NetworkQualityConfig networkQuality;
+
+  late final NetworkQualityMeter _meter = NetworkQualityMeter(config: networkQuality, onExpire: _requality);
+
   DeviceOverride? _override;
   DeviceSpecs _specs = const DeviceSpecs();
   DeviceTier _baseTier = DeviceTier.mid;
@@ -105,7 +115,7 @@ class DeviceProfileEngine {
     if (_disposed) return;
     _specs = first ?? const DeviceSpecs();
     _baseTier = _forcedTier() ?? rules.classify(_specs);
-    _live = DeviceLiveState.fromSpecs(_specs);
+    _live = _withQuality(DeviceLiveState.fromSpecs(_specs));
     if (native) {
       _signals = channel.signals().listen(_onSignal, onError: _onSignalsError);
       // Mid is only a stand-in while the first read is missing, so it is tried again until it comes.
@@ -154,20 +164,12 @@ class DeviceProfileEngine {
     _drops = null;
     _retry?.dispose();
     _retry = null;
-  }
-
-  DeviceTier? _forcedTier() {
-    try {
-      return delegate.forcedTier(_specs);
-    } on Object catch (error, stack) {
-      _report(DeviceProfileErrors.delegateFailed, error, stack);
-      return null;
-    }
+    _meter.dispose();
   }
 
   void _update(DeviceLiveState live, DeviceProfileReason reason) {
     if (_disposed) return;
-    _live = live;
+    _live = _withQuality(live);
     _emit(reason);
   }
 

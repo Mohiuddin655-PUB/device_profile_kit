@@ -1,3 +1,4 @@
+import CoreTelephony
 import Flutter
 import Foundation
 import UIKit
@@ -94,7 +95,9 @@ final class SignalsStreamHandler: NSObject, FlutterStreamHandler {
       ]
     case DeviceProfileKeys.groupNetwork:
       if let token = networkToken { NetworkWatcher.shared.setWatching(token, true) }
-      return []
+      let sendGeneration = { self.send(DeviceProfileKeys.cellularGeneration, RadioReader.generation()) }
+      sendGeneration()
+      return [observe(.CTServiceRadioAccessTechnologyDidChange, sendGeneration)]
     case DeviceProfileKeys.groupAccessibility:
       let sendAccessibility = { UIKitReader.accessibility().forEach { self.send($0.key, $0.value) } }
       sendAccessibility()

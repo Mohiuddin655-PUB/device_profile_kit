@@ -1,3 +1,22 @@
+## 1.3.0
+
+* Network quality: `DeviceProfile.i.networkQuality` (`state.live.networkQuality`) is `unknown`, `offline`,
+  `poor`, `fair`, `good` or `excellent`. The app reports its own requests with
+  `DeviceProfile.i.reportNetworkSample(latency:, bytes:, transfer:)` and `reportNetworkFailure()`; at least 3 in
+  the last 2 minutes win (medians of the last 20), else the system's estimate counts: Android's link bandwidth
+  (`DeviceConnection.downKbps`, `.upKbps`), iOS's cellular generation while on cellular
+  (`DeviceConnection.generation`, CoreTelephony). No new permissions. Thresholds and window in
+  `init(networkQuality: NetworkQualityConfig(...))`; a 20% margin keeps the level from flapping, and listeners
+  hear only level changes (`DeviceProfileReason.networkQuality`), never single requests or estimate moves.
+  Nothing runs until the app reads it or reports a request.
+* On a poor network: `NetworkPreset` stops prefetch and caps the image scale at 0.5 (`prefetchOnPoorNetwork`,
+  `poorNetworkImageScale`), `MediaPreset` turns autoplay off (`autoplayOnPoorNetwork`),
+  `DeviceRule(offOnPoorNetwork: true)` is off, and `DeviceBudgetPreset.poorNetworkCut` takes points off (0 by
+  default).
+* `override(networkQuality:)`; a forced `connectionType: none` makes the quality offline too.
+* `toJson` carries `networkQuality` and the link estimate.
+* `DeviceProfile.i.pick`, `check` and `valueOf` moved into the `DeviceProfileReads` extension; calls are unchanged.
+
 ## 1.2.0
 
 * Tier: a failed or slow first read is retried after 2 s, 10 s and 30 s, then on each resume; any read that

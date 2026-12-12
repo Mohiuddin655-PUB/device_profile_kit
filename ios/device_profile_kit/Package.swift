@@ -23,6 +23,10 @@ let package = Package(
             resources: [
                 // The disk-space reading is a required-reason API, declared in the privacy manifest.
                 .process("PrivacyInfo.xcprivacy")
+            ],
+            linkerSettings: [
+                // The cellular generation, for the network quality estimate; it needs no permission.
+                .linkedFramework("CoreTelephony")
             ]
         )
     ]

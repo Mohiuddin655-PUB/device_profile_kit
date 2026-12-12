@@ -1,5 +1,6 @@
 import 'device_enums.dart';
 import 'device_profile.dart';
+import 'network/network_quality.dart';
 import 'rules/device_override.dart';
 import 'signals/device_connection.dart';
 
@@ -22,6 +23,7 @@ extension DeviceProfileOverride on DeviceProfile {
     bool? metered,
     bool? dataSaver,
     bool? lowStorage,
+    NetworkQuality? networkQuality,
   }) => setOverride(
     DeviceOverride(
       tier: tier,
@@ -35,6 +37,7 @@ extension DeviceProfileOverride on DeviceProfile {
       metered: metered,
       dataSaver: dataSaver,
       lowStorage: lowStorage,
+      networkQuality: networkQuality,
     ),
   );
 

@@ -51,4 +51,7 @@ abstract final class DeviceProfileJsonKeys {
 
   /// Tier drops from jank.
   static const String jankDrops = 'jankDrops';
+
+  /// How well the network carries the app's requests now.
+  static const String networkQuality = 'networkQuality';
 }

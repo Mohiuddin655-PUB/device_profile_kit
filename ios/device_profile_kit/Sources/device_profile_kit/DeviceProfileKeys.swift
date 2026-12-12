@@ -29,6 +29,7 @@ enum DeviceProfileKeys {
   static let networkType = "networkType"
   static let metered = "metered"
   static let dataSaver = "dataSaver"
+  static let cellularGeneration = "cellularGeneration"
   static let refreshRate = "refreshRate"
   static let screenWidth = "screenWidth"
   static let screenHeight = "screenHeight"
@@ -52,4 +53,10 @@ enum DeviceProfileKeys {
   static let networkOther = "other"
   // Not a Dart enum value on purpose: Dart reads any unlisted type as unknown.
   static let networkUnknown = "unknown"
+
+  static let generationUnknown = ""
+  static let generation2g = "2g"
+  static let generation3g = "3g"
+  static let generation4g = "4g"
+  static let generation5g = "5g"
 }

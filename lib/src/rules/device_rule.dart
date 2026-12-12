@@ -1,6 +1,7 @@
 import '../device_enums.dart';
 import '../device_live_state.dart';
 import '../device_profile_state.dart';
+import '../network/network_quality.dart';
 import '../signal_demand.dart';
 import 'device_resolver.dart';
 
@@ -21,6 +22,7 @@ class DeviceRule implements DeviceResolver<bool> {
     this.lowBatteryLevel = 0.2,
     this.offOnReduceMotion = false,
     this.offOnLowStorage = false,
+    this.offOnPoorNetwork = false,
     this.when,
   });
 
@@ -54,6 +56,9 @@ class DeviceRule implements DeviceResolver<bool> {
   /// Off while free disk space is low.
   final bool offOnLowStorage;
 
+  /// Off while the network quality is poor.
+  final bool offOnPoorNetwork;
+
   /// Your own last check, asked only when everything else allows; use a
   /// top-level or static function to keep the rule `const`.
   ///
@@ -69,6 +74,7 @@ class DeviceRule implements DeviceResolver<bool> {
     // Asked before the tier check, so the group is live by the time the tier allows it.
     if (offOnLowBattery) SignalDemand.i.auto(DeviceSignalGroup.battery);
     if (offOnMetered || offOnDataSaver) SignalDemand.i.auto(DeviceSignalGroup.network);
+    if (offOnPoorNetwork) SignalDemand.i.autoQuality();
     if (state.tier.index < minTier.index || state.tier.index > maxTier.index) return false;
     final live = state.live;
     if (offOnPowerSave && live.powerSave) return false;
@@ -78,6 +84,7 @@ class DeviceRule implements DeviceResolver<bool> {
     if (offOnLowBattery && peekBattery(live).isLow(lowBatteryLevel)) return false;
     if (offOnReduceMotion && state.motion == MotionLevel.off) return false;
     if (offOnLowStorage && state.lowStorage) return false;
+    if (offOnPoorNetwork && peekNetworkQuality(live) == NetworkQuality.poor) return false;
     return when?.call(state) ?? true;
   }
 }

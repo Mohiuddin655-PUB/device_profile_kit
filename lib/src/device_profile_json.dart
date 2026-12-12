@@ -33,4 +33,5 @@ Map<String, Object?> liveStateToJson(DeviceLiveState live) => {
   ...peekBattery(live).toJson(),
   ...peekConnection(live).toJson(),
   ...peekAccessibility(live).toJson(),
+  DeviceProfileJsonKeys.networkQuality: peekNetworkQuality(live).name,
 };

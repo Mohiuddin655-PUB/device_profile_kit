@@ -2,6 +2,7 @@ import '../keys/device_profile_keys.dart';
 import 'device_enums.dart';
 import 'device_live_state.dart';
 import 'device_profile_channel.dart';
+import 'signals/cellular_generation.dart';
 import 'signals/device_connection.dart';
 
 /// [live] after [signal], with the reason to report; null when the signal
@@ -31,6 +32,18 @@ import 'signals/device_connection.dart';
     ),
     DeviceProfileKeys.dataSaver when value is bool => (
       live: live.copyWith(connection: peekConnection(live).copyWith(dataSaver: value)),
+      reason: DeviceProfileReason.network,
+    ),
+    DeviceProfileKeys.linkDownKbps when value is num => (
+      live: live.copyWith(connection: peekConnection(live).copyWith(downKbps: value.toInt())),
+      reason: DeviceProfileReason.network,
+    ),
+    DeviceProfileKeys.linkUpKbps when value is num => (
+      live: live.copyWith(connection: peekConnection(live).copyWith(upKbps: value.toInt())),
+      reason: DeviceProfileReason.network,
+    ),
+    DeviceProfileKeys.cellularGeneration when value is String => (
+      live: live.copyWith(connection: peekConnection(live).copyWith(generation: CellularGeneration.fromKey(value))),
       reason: DeviceProfileReason.network,
     ),
     DeviceProfileKeys.boldText when value is bool => (

@@ -1,6 +1,7 @@
 import 'device_enums.dart';
 import 'device_profile_json.dart';
 import 'device_specs.dart';
+import 'network/network_quality.dart';
 import 'signal_demand.dart';
 import 'signals/device_accessibility.dart';
 import 'signals/device_battery.dart';
@@ -10,7 +11,8 @@ import 'signals/device_connection.dart';
 ///
 /// Reading [battery], [connection] or [accessibility] starts that group's
 /// native listener for the session; until then the value is the one read at
-/// init or on the last resume refresh.
+/// init or on the last resume refresh. Reading [networkQuality] starts the
+/// network group and the quality's own upkeep.
 class DeviceLiveState {
   /// Creates a live state.
   const DeviceLiveState({
@@ -23,6 +25,7 @@ class DeviceLiveState {
     this._battery = const DeviceBattery(),
     this._connection = const DeviceConnection(),
     this._accessibility = const DeviceAccessibility(),
+    this._networkQuality = NetworkQuality.unknown,
   });
 
   /// The state as it was when [specs] were read.
@@ -59,6 +62,7 @@ class DeviceLiveState {
   final DeviceBattery _battery;
   final DeviceConnection _connection;
   final DeviceAccessibility _accessibility;
+  final NetworkQuality _networkQuality;
 
   /// Battery level and charging; reading it keeps them live.
   DeviceBattery get battery {
@@ -78,6 +82,13 @@ class DeviceLiveState {
     return _accessibility;
   }
 
+  /// How well the network carries the app's requests, from the requests the app reports
+  /// (`DeviceProfile.i.reportNetworkSample`) or else the system's estimate; reading it keeps it live.
+  NetworkQuality get networkQuality {
+    SignalDemand.i.autoQuality();
+    return _networkQuality;
+  }
+
   /// A copy with the given fields changed.
   DeviceLiveState copyWith({
     DeviceThermal? thermal,
@@ -89,6 +100,7 @@ class DeviceLiveState {
     DeviceBattery? battery,
     DeviceConnection? connection,
     DeviceAccessibility? accessibility,
+    NetworkQuality? networkQuality,
   }) => DeviceLiveState(
     thermal: thermal ?? this.thermal,
     powerSave: powerSave ?? this.powerSave,
@@ -99,6 +111,7 @@ class DeviceLiveState {
     battery: battery ?? _battery,
     connection: connection ?? _connection,
     accessibility: accessibility ?? _accessibility,
+    networkQuality: networkQuality ?? _networkQuality,
   );
 
   /// JSON with stable keys, for logs and debug screens.
@@ -115,10 +128,12 @@ class DeviceLiveState {
       other.jankDrops == jankDrops &&
       other._battery == _battery &&
       other._connection == _connection &&
-      other._accessibility == _accessibility;
+      other._accessibility == _accessibility &&
+      other._networkQuality == _networkQuality;
 
   @override
-  int get hashCode => Object.hash(thermal, powerSave, reduceMotion, animationScale, memoryDrops, jankDrops, _battery, _connection, _accessibility);
+  int get hashCode =>
+      Object.hash(thermal, powerSave, reduceMotion, animationScale, memoryDrops, jankDrops, _battery, _connection, _accessibility, _networkQuality);
 }
 
 /// [live]'s battery without counting as demand; kit code only.
@@ -129,3 +144,6 @@ DeviceConnection peekConnection(DeviceLiveState live) => live._connection;
 
 /// [live]'s accessibility without counting as demand; kit code only.
 DeviceAccessibility peekAccessibility(DeviceLiveState live) => live._accessibility;
+
+/// [live]'s network quality without counting as demand; kit code only.
+NetworkQuality peekNetworkQuality(DeviceLiveState live) => live._networkQuality;

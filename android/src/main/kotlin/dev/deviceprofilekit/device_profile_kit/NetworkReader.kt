@@ -4,7 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 
-// Network type, metered and Data Saver; needs only ACCESS_NETWORK_STATE.
+// Network type, metered, Data Saver and the link speed estimate; needs only ACCESS_NETWORK_STATE.
+// The radio generation is left out: reading it needs READ_PHONE_STATE.
 internal class NetworkReader(context: Context) {
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
 
@@ -14,6 +15,8 @@ internal class NetworkReader(context: Context) {
             val caps = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
             specs[DeviceProfileKeys.NETWORK_TYPE] = typeOf(caps)
             specs[DeviceProfileKeys.METERED] = connectivity.isActiveNetworkMetered
+            specs[DeviceProfileKeys.LINK_DOWN_KBPS] = caps?.linkDownstreamBandwidthKbps ?: 0
+            specs[DeviceProfileKeys.LINK_UP_KBPS] = caps?.linkUpstreamBandwidthKbps ?: 0
         }
         runCatching { specs[DeviceProfileKeys.DATA_SAVER] = dataSaver() }
     }

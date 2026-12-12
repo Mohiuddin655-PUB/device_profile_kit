@@ -1,6 +1,7 @@
 import '../device_enums.dart';
 import '../device_live_state.dart';
 import '../device_profile_state.dart';
+import '../network/network_quality.dart';
 import '../signal_demand.dart';
 import '../rules/device_value.dart';
 
@@ -93,6 +94,7 @@ class DeviceBudgetPreset {
     this.lowBatteryCut = 10,
     this.lowBatteryLevel = 0.15,
     this.dataSaverCut = 0,
+    this.poorNetworkCut = 0,
     this.groupLimits = const {DeviceGroups.video: DeviceValue(low: 1, mid: 2, high: 4), DeviceGroups.audio: DeviceValue(low: 2, mid: 4, high: 8)},
   });
 
@@ -124,9 +126,13 @@ class DeviceBudgetPreset {
   /// Percent points taken off while data saver or Low Data Mode is on.
   final double dataSaverCut;
 
+  /// Percent points taken off while the network quality is poor.
+  final double poorNetworkCut;
+
   /// What the device can carry now, in percent of the strongest phone. Heat and memory
   /// pressure already lower the tier, so they count through it. A cut above 0 keeps
-  /// its signal live (low battery: battery, data saver: network); a cut of 0 starts nothing.
+  /// its signal live (low battery: battery, data saver: network, poor network: the
+  /// network quality); a cut of 0 starts nothing.
   double capacityFor(DeviceProfileState state) {
     final live = state.live;
     var capacity = switch (state.tier) {
@@ -144,6 +150,7 @@ class DeviceBudgetPreset {
       SignalDemand.i.auto(DeviceSignalGroup.network);
       if (peekConnection(live).dataSaver) capacity -= dataSaverCut;
     }
+    if (poorNetworkCut > 0 && live.networkQuality == NetworkQuality.poor) capacity -= poorNetworkCut;
     return capacity < 0 ? 0 : capacity;
   }
 }

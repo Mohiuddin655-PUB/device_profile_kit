@@ -17,6 +17,9 @@ const List<String> _liveKeys = [
   DeviceProfileKeys.networkType,
   DeviceProfileKeys.metered,
   DeviceProfileKeys.dataSaver,
+  DeviceProfileKeys.linkDownKbps,
+  DeviceProfileKeys.linkUpKbps,
+  DeviceProfileKeys.cellularGeneration,
   DeviceProfileKeys.charging,
 ];
 

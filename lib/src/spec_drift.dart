@@ -17,20 +17,23 @@ bool sameTierInputs(DeviceSpecs a, DeviceSpecs b) =>
 /// The 5% step [battery]'s level is in; -1 when unknown.
 int batteryStep(DeviceBattery battery) => battery.known ? (battery.level * 20).floor() : -1;
 
-// Available RAM and free disk change all the time; free disk only matters through `lowStorage`,
-// which the snapshot carries itself. The battery only matters by its 5% step.
+// Available RAM, free disk and the link speed estimate change all the time; free disk only matters through
+// `lowStorage` and the speed through the network quality, which the snapshot carries itself. The battery only
+// matters by its 5% step.
 List<Object?> _settled(DeviceSpecs specs) {
   final json = specs.toJson()
     ..remove(DeviceProfileKeys.availableRamBytes)
     ..remove(DeviceProfileKeys.freeDiskBytes)
+    ..remove(DeviceProfileKeys.linkDownKbps)
+    ..remove(DeviceProfileKeys.linkUpKbps)
     ..[DeviceProfileKeys.batteryLevel] = batteryStep(specs.battery);
   return [
     for (final entry in json.entries) ...[entry.key, entry.value],
   ];
 }
 
-/// Whether [a] and [b] differ only in values that drift by themselves (available RAM, free disk, the battery
-/// within its 5% step), so a snapshot made from either means the same.
+/// Whether [a] and [b] differ only in values that drift by themselves (available RAM, free disk, the link speed
+/// estimate, the battery within its 5% step), so a snapshot made from either means the same.
 bool sameSettledSpecs(DeviceSpecs a, DeviceSpecs b) {
   if (identical(a, b)) return true;
   final left = _settled(a);

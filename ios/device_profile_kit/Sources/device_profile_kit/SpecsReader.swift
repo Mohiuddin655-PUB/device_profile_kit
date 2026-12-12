@@ -36,6 +36,7 @@ enum SpecsReader {
     let disk = diskBytes()
     if let total = disk.total { specs[DeviceProfileKeys.totalDiskBytes] = total }
     if let free = disk.free { specs[DeviceProfileKeys.freeDiskBytes] = free }
+    specs[DeviceProfileKeys.cellularGeneration] = RadioReader.generation()
     // No path yet: the keys are left out so Dart keeps what it has, and the path follows as a signal.
     if let network = NetworkWatcher.shared.latestOrRequest() {
       specs.merge(network) { _, new in new }

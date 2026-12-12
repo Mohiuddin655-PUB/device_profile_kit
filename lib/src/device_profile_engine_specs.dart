@@ -4,6 +4,15 @@ part of 'device_profile_engine.dart';
 extension _EngineSpecs on DeviceProfileEngine {
   Future<DeviceSpecs?> _readSpecs() => readFullSpecs(channel, specsTimeout, _report);
 
+  DeviceTier? _forcedTier() {
+    try {
+      return delegate.forcedTier(_specs);
+    } on Object catch (error, stack) {
+      _report(DeviceProfileErrors.delegateFailed, error, stack);
+      return null;
+    }
+  }
+
   void _onSignalsError(Object error, StackTrace stack) {
     if (error is MissingPluginException) return;
     _report(DeviceProfileErrors.signalsFailed, error, stack);

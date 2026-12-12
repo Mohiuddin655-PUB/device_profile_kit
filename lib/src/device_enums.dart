@@ -97,8 +97,11 @@ enum DeviceProfileReason {
   /// Battery level or charging changed.
   battery,
 
-  /// Network type, metered or Data Saver changed.
+  /// Network type, metered, Data Saver or the link estimate changed.
   network,
+
+  /// The requests the app reported moved the network quality to another level, or aged out.
+  networkQuality,
 
   /// Bold text, high contrast or font scale changed.
   accessibility,
@@ -119,7 +122,7 @@ enum DeviceSignalGroup {
   /// Battery level and charging.
   battery(DeviceProfileKeys.groupBattery),
 
-  /// Network type, metered and Data Saver.
+  /// Network type, metered, Data Saver and the link estimate.
   network(DeviceProfileKeys.groupNetwork),
 
   /// Bold text, high contrast and font scale.

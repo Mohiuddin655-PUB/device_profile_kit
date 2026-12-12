@@ -24,12 +24,16 @@ internal class NetworkWatcher(private val context: Context) : SignalWatcher {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 send(DeviceProfileKeys.NETWORK_TYPE, NetworkReader.typeOf(caps))
                 send(DeviceProfileKeys.METERED, NetworkReader.meteredOf(caps))
+                send(DeviceProfileKeys.LINK_DOWN_KBPS, caps.linkDownstreamBandwidthKbps)
+                send(DeviceProfileKeys.LINK_UP_KBPS, caps.linkUpstreamBandwidthKbps)
             }
 
             // Offline costs nothing per byte; without this the last network's metered value stays.
             override fun onLost(network: Network) {
                 send(DeviceProfileKeys.NETWORK_TYPE, DeviceProfileKeys.NETWORK_NONE)
                 send(DeviceProfileKeys.METERED, false)
+                send(DeviceProfileKeys.LINK_DOWN_KBPS, 0)
+                send(DeviceProfileKeys.LINK_UP_KBPS, 0)
                 send(DeviceProfileKeys.DATA_SAVER, reader.dataSaver())
             }
         }

@@ -1,5 +1,6 @@
 import '../device_enums.dart';
 import '../device_live_state.dart';
+import '../network/network_quality.dart';
 import '../signals/device_connection.dart';
 
 /// Conditions forced for testing, such as a low-end device on a strong phone.
@@ -18,6 +19,7 @@ class DeviceOverride {
     this.metered,
     this.dataSaver,
     this.lowStorage,
+    this.networkQuality,
   });
 
   /// The tier in use, exactly: live drops do not move it.
@@ -53,6 +55,9 @@ class DeviceOverride {
   /// Low free disk space.
   final bool? lowStorage;
 
+  /// The network quality; a forced offline connection type also makes it offline.
+  final NetworkQuality? networkQuality;
+
   /// [live] with the forced conditions applied.
   DeviceLiveState applyTo(DeviceLiveState live) => live.copyWith(
     thermal: thermal,
@@ -60,5 +65,6 @@ class DeviceOverride {
     reduceMotion: reduceMotion,
     battery: peekBattery(live).copyWith(level: batteryLevel, charging: charging),
     connection: peekConnection(live).copyWith(type: connectionType, metered: metered, dataSaver: dataSaver),
+    networkQuality: networkQuality ?? (connectionType == DeviceConnectionType.none ? NetworkQuality.offline : null),
   );
 }

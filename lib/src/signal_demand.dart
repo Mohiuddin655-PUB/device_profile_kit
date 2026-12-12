@@ -24,6 +24,11 @@ class SignalDemand {
   DeviceProfileChannel? _channel;
   void Function(String code, Object error, StackTrace stack)? _onError;
 
+  bool _quality = false;
+
+  /// Runs once something first uses the network quality, so the engine works it out from then on.
+  void Function()? onQuality;
+
   // What the native side runs now; null when unknown, such as after a restart.
   Set<DeviceSignalGroup>? _sent;
   bool _scheduled = false;
@@ -36,6 +41,18 @@ class SignalDemand {
     if (_auto.contains(group)) return;
     _auto.add(group);
     _schedule();
+  }
+
+  /// Whether anything used the network quality yet; until then it stays unknown and costs nothing.
+  bool get qualityWanted => _quality;
+
+  /// Notes that kit or app code uses the network quality, which follows the network group.
+  void autoQuality() {
+    auto(DeviceSignalGroup.network);
+    if (_quality) return;
+    _quality = true;
+    // Later, as the first read may be in a build, where a new snapshot can't be sent.
+    scheduleMicrotask(() => onQuality?.call());
   }
 
   /// Notes that the app asked for [groups] by name.

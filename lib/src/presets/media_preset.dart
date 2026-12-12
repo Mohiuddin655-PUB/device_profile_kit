@@ -1,4 +1,5 @@
 import '../device_profile_state.dart';
+import '../network/network_quality.dart';
 import '../rules/device_resolver.dart';
 import '../rules/device_rule.dart';
 
@@ -42,8 +43,8 @@ class MediaBudget {
 
 /// Media sizes per tier, cut back by saving conditions. Copy and change it:
 /// `MediaPreset(low: MediaPreset.lowBudget.copyWith(prefetchCount: 0))`.
-/// Resolving it keeps the network signals live, and battery too while
-/// [autoplayRule] turns off on low battery.
+/// Resolving it keeps the network signals and quality live, and battery too
+/// while [autoplayRule] turns off on low battery.
 class MediaPreset implements DeviceResolver<MediaBudget> {
   /// Creates a preset; the defaults suit most apps.
   const MediaPreset({
@@ -54,6 +55,7 @@ class MediaPreset implements DeviceResolver<MediaBudget> {
     this.meteredVideoMaxHeight = 720,
     this.savingVideoMaxHeight = 480,
     this.savingPrefetchCount = 1,
+    this.autoplayOnPoorNetwork = false,
   });
 
   /// Default for the low tier.
@@ -86,6 +88,9 @@ class MediaPreset implements DeviceResolver<MediaBudget> {
   /// Prefetch cap under Data Saver or battery saver.
   final int savingPrefetchCount;
 
+  /// Whether videos may still start without a tap while the network quality is poor.
+  final bool autoplayOnPoorNetwork;
+
   @override
   MediaBudget resolve(DeviceProfileState state) {
     final base = state.pick(low: low, mid: mid, high: high);
@@ -95,6 +100,7 @@ class MediaPreset implements DeviceResolver<MediaBudget> {
     if (live.connection.metered && height > meteredVideoMaxHeight) height = meteredVideoMaxHeight;
     if (saving && height > savingVideoMaxHeight) height = savingVideoMaxHeight;
     final prefetch = saving && base.prefetchCount > savingPrefetchCount ? savingPrefetchCount : base.prefetchCount;
-    return base.copyWith(autoplayVideo: base.autoplayVideo && autoplayRule.resolve(state), videoMaxHeight: height, prefetchCount: prefetch);
+    final autoplay = base.autoplayVideo && (autoplayOnPoorNetwork || live.networkQuality != NetworkQuality.poor) && autoplayRule.resolve(state);
+    return base.copyWith(autoplayVideo: autoplay, videoMaxHeight: height, prefetchCount: prefetch);
   }
 }

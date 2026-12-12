@@ -8,10 +8,12 @@ import 'device_profile_delegate.dart';
 import 'device_profile_engine.dart';
 import 'device_profile_policy.dart';
 import 'device_profile_state.dart';
+import 'device_state_notifier.dart';
 import 'device_tier_rules.dart';
 import 'jank_monitor.dart';
 import 'motion_rules.dart';
 import 'motion_watchdog.dart';
+import 'network/network_quality_config.dart';
 import 'budget/device_budget.dart';
 import 'budget/device_load.dart';
 import 'presets/media_preset.dart';
@@ -33,7 +35,7 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
 
   // Neither is ever disposed: the instance lives as long as the app, and
   // listeners must survive a dispose and a later init.
-  final _StateNotifier _state = _StateNotifier();
+  final DeviceStateNotifier _state = DeviceStateNotifier();
   final StreamController<void> _memoryPressure = StreamController<void>.broadcast();
   DeviceProfileEngine? _engine;
   Future<void>? _starting;
@@ -50,7 +52,7 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   /// [keys] replace `DeviceKey` defaults by name; [memoryRecovery] is how long
   /// without memory pressure before a memory drop steps back up (null keeps
   /// it for the session); the specs that drift are read again on resume at
-  /// most once per [refreshEvery].
+  /// most once per [refreshEvery]; [networkQuality] sets the quality levels.
   Future<void> init({
     DeviceProfileDelegate delegate = const NoopDeviceProfileDelegate(),
     DeviceTierRules rules = const DeviceTierRules(),
@@ -67,6 +69,7 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
     Duration refreshEvery = const Duration(minutes: 1),
     MotionWatchdogConfig motionWatchdog = const MotionWatchdogConfig(),
     DeviceBudgetPreset budget = const DeviceBudgetPreset(),
+    NetworkQualityConfig networkQuality = const NetworkQualityConfig(),
   }) {
     DeviceBudget.configure(budget);
     _motionRules = motionRules;
@@ -90,12 +93,14 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
         override: _override,
         onState: _onState,
         onMemoryPressure: () => _memoryPressure.add(null),
+        networkQuality: networkQuality,
       ),
     );
   }
 
   Future<void> _start(DeviceProfileEngine engine) {
     _engine = engine;
+    SignalDemand.i.onQuality = engine.requality;
     // Native keeps the wanted groups across listens, so the order against the stream doesn't matter.
     if (DeviceProfileChannel.isSupported) SignalDemand.i.attach(engine.channel, engine.delegate.onError);
     return engine.start();
@@ -109,6 +114,19 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   /// Reads the specs that drift (free disk, available RAM, battery, network)
   /// again now; resumes do it by themselves at most once per `refreshEvery`.
   Future<void> refreshSpecs() => _engine?.refreshSpecs() ?? Future<void>.value();
+
+  /// Adds one request the app's own HTTP or database wrapper timed: [latency] until the answer, and for a
+  /// download its [bytes] and the [transfer] time they took. Starts the network quality.
+  void reportNetworkSample({required Duration latency, int? bytes, Duration? transfer}) {
+    SignalDemand.i.autoQuality();
+    _engine?.reportNetworkSample(latency: latency, bytes: bytes, transfer: transfer);
+  }
+
+  /// Adds a request that failed or timed out without an answer; it counts as endlessly slow.
+  void reportNetworkFailure() {
+    SignalDemand.i.autoQuality();
+    _engine?.reportNetworkFailure();
+  }
 
   /// The test override in use, if any; set it with `override` and `clearOverride`.
   DeviceOverride? get currentOverride => _override;
@@ -134,7 +152,9 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   /// Stops every native and frame listener; the last snapshot stays readable,
   /// and a later [init] starts the same live groups again.
   void dispose() {
-    SignalDemand.i.detach();
+    SignalDemand.i
+      ..detach()
+      ..onQuality = null;
     _engine?.dispose();
     _engine = null;
     _starting = null;
@@ -157,15 +177,6 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   @override
   void removeListener(VoidCallback listener) => _state.removeListener(listener);
 
-  /// The value for the current tier; [mid] falls back to [low] when left out.
-  T pick<T>({required T low, T? mid, required T high}) => value.pick(low: low, mid: mid, high: high);
-
-  /// Whether [rule] (a `DeviceRule` or a `DeviceKey<bool>`) allows it now.
-  bool check(DeviceResolver<bool> rule) => rule.resolve(value);
-
-  /// What [resolver] (a `DeviceValue`, a `DeviceKey` or a preset) gives now.
-  T valueOf<T>(DeviceResolver<T> resolver) => resolver.resolve(value);
-
   /// Media sizes for now, from the [MediaPreset] given to [init].
   MediaBudget get media => _media.resolve(value);
 
@@ -180,21 +191,4 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
 
   /// [duration] for an animation of [kind]: zero when still, shorter when a reduced essential or feedback one.
   Duration motionDurationFor(MotionClass kind, Duration duration) => _motionRules.durationFor(kind, duration, value);
-}
-
-// Key replacements change answers without changing the snapshot, so listeners need a nudge. An equal snapshot
-// (only drifting specs changed) still replaces the stored one, quietly, so its fresher values stay readable.
-class _StateNotifier extends ChangeNotifier implements ValueListenable<DeviceProfileState> {
-  DeviceProfileState _value = const DeviceProfileState();
-
-  @override
-  DeviceProfileState get value => _value;
-
-  set value(DeviceProfileState next) {
-    final changed = next != _value;
-    _value = next;
-    if (changed) notifyListeners();
-  }
-
-  void ping() => notifyListeners();
 }

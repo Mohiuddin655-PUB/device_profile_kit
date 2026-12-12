@@ -52,6 +52,7 @@ real changes: free RAM and disk drifting, or the battery moving inside a 5% step
 | Reduce motion, animation scale | yes | yes | animator scale | Reduce Motion |
 | Battery level (5% steps), charging | `battery` | on demand | yes | -1 on simulator |
 | Network type, metered, Data Saver | `connection` | on demand | ConnectivityManager | NWPathMonitor (Low Data Mode) |
+| Link speed estimate | `connection.downKbps`, `.upKbps`, `.generation` | on demand | link bandwidth (kbps) | cellular generation (CoreTelephony) |
 | Refresh rate, size, density | `display` | no | max mode | max FPS |
 | Bold text, high contrast, font scale | `accessibility` | on demand | bold API 31+, contrast best effort | yes |
 | Standby bucket | `standbyBucket` | no | API 28+ | 0 |
@@ -70,8 +71,9 @@ The kit only does work the app uses.
   native listener starts the first time something needs it, and stays on for the session.
   - battery: a `DeviceRule` with `offOnLowBattery` (also the media preset's autoplay rule), a
     budget with `lowBatteryCut` above 0, or reading `live.battery`;
-  - network: a `DeviceRule` with `offOnMetered` or `offOnDataSaver`, `DeviceProfile.i.network`
-    or `.media`, a budget with `dataSaverCut` above 0, or reading `live.connection`;
+  - network: a `DeviceRule` with `offOnMetered`, `offOnDataSaver` or `offOnPoorNetwork`,
+    `DeviceProfile.i.network` or `.media`, a budget with `dataSaverCut` or `poorNetworkCut` above 0,
+    reading `live.connection` or `live.networkQuality`, or reporting a request;
   - accessibility: reading `live.accessibility`.
 - **On first use:** the load budget (`DeviceProfile.i.budget`) and the motion watchdog.
 
@@ -101,7 +103,7 @@ const glow = DeviceRule(offOnLowBattery: true, lowBatteryLevel: 0.15, when: cool
 ```
 
 Conditions: `minTier`, `maxTier`, `offOnPowerSave`, `offWhenHot`, `offOnMetered`,
-`offOnDataSaver`, `offOnLowBattery` (with `lowBatteryLevel`, never while charging),
+`offOnDataSaver`, `offOnPoorNetwork`, `offOnLowBattery` (with `lowBatteryLevel`, never while charging),
 `offOnReduceMotion`, `offOnLowStorage`, `when`.
 
 Replace the default rule of any `DeviceFeature`:
@@ -145,19 +147,70 @@ DeviceProfile.i.init(
 
 | Preset field | low | mid | high | Cut back when |
 |---|---|---|---|---|
-| `media.autoplayVideo` | off | on | on | battery saver, hot, Data Saver, battery < 20% |
+| `media.autoplayVideo` | off | on | on | battery saver, hot, Data Saver, battery < 20%, poor network |
 | `media.videoMaxHeight` | 480 | 720 | 1080 | metered: 720; Data Saver or battery saver: 480 |
 | `media.imageScale` (decode size) | 0.5 | 0.75 | 1 | |
 | `media.prefetchCount` | 1 | 3 | 5 | Data Saver or battery saver: 1 |
 | `network.pageSize` | 15 | 30 | 50 | |
-| `network.imageScale` (download size) | 0.5 | 0.75 | 1 | Data Saver: 0.5 |
-| `network.prefetch` | off | on | on | offline, Data Saver; metered if `prefetchOnMetered` is false |
+| `network.imageScale` (download size) | 0.5 | 0.75 | 1 | Data Saver or poor network: 0.5 |
+| `network.prefetch` | off | on | on | offline, Data Saver, poor network; metered if `prefetchOnMetered` is false |
 | blur | off | on | on | |
 | shaders | off | off | on | |
 | particles | off | on | on | battery saver |
 | image cache | 50 MB / 300 | 100 MB / 600 | 200 MB / 1000 | |
 | disk cache | 100 MB | 250 MB | 500 MB | low storage: 50 MB |
 | `listCacheExtent` | 250 | 500 | 1000 | |
+
+## Network quality
+
+`DeviceProfile.i.networkQuality` (also `state.live.networkQuality`) is `unknown`, `offline`, `poor`, `fair`,
+`good` or `excellent`. It comes from the app's own requests when there are at least 3 in the last 2 minutes
+(the last 20 are kept), else from the system's estimate: Android's link bandwidth, or on iOS the cellular
+generation while on cellular (2G poor, 3G fair, 4G good, 5G excellent). With neither it is `unknown`. No new
+permissions. Nothing runs until the app reads it or reports a request.
+
+Report each request from the one place the app makes them, such as its HTTP wrapper:
+
+```dart
+Future<Response> send(Request request) async {
+  final watch = Stopwatch()..start();
+  try {
+    final response = await client.send(request).timeout(const Duration(seconds: 15));
+    final bytes = await response.stream.toBytes();
+    DeviceProfile.i.reportNetworkSample(latency: watch.elapsed, bytes: bytes.length);
+    return Response.bytes(bytes, response.statusCode);
+  } on TimeoutException {
+    DeviceProfile.i.reportNetworkFailure(); // counts as endlessly slow
+    rethrow;
+  } on SocketException {
+    DeviceProfile.i.reportNetworkFailure();
+    rethrow;
+  }
+}
+```
+
+`latency` is until the answer; for a download, pass `transfer` too (the time its body took) to measure speed
+apart from the wait. Report only failures of the network (timeouts, no connection), not a server's 4xx or 5xx
+answer, which is a sample. Requests made while offline are ignored, and a switch to another network starts
+afresh.
+
+The level is the worse of the median latency and the median speed (speed counts once 2 responses of at least
+16 KB are in):
+
+| Level | Median latency | Median speed |
+|---|---|---|
+| `excellent` | ≤ 150 ms | ≥ 5000 kbps |
+| `good` | ≤ 400 ms | ≥ 1000 kbps |
+| `fair` | ≤ 1200 ms | ≥ 150 kbps |
+| `poor` | above | below |
+
+A median must cross a bound by 20% (`margin`) to change the level, so it doesn't flap. Listeners hear only when
+the level changes, never per request. Change any of it with `init(networkQuality: NetworkQualityConfig(...))`.
+
+On `poor`: `network.prefetch` off and `network.imageScale` at most 0.5 (`prefetchOnPoorNetwork`,
+`poorNetworkImageScale`), `media.autoplayVideo` off (`autoplayOnPoorNetwork`), `DeviceRule(offOnPoorNetwork:
+true)` off, and the budget takes `poorNetworkCut` points off (0 by default). See it on a fast phone with
+`DeviceProfile.i.override(networkQuality: NetworkQuality.poor)`.
 
 ## Widgets
 
@@ -207,6 +260,7 @@ See a low-end, hot or saving device on a strong phone; every listener and widget
 ```dart
 DeviceProfile.i.override(tier: DeviceTier.low);
 DeviceProfile.i.override(thermal: DeviceThermal.hot, dataSaver: true, batteryLevel: 0.1);
+DeviceProfile.i.override(networkQuality: NetworkQuality.poor);
 DeviceProfile.i.clearOverride();
 ```
 
@@ -255,8 +309,8 @@ like a `MotionController`'s.
 
 You don't need to know what is normal on each phone. Give each heavy feature its **share**, the percent
 of the strongest phone it uses while it runs, and its **priority** (0..100). Each tier carries a percent
-of the strongest phone (low 40, mid 70, high 100). Battery saver, a low battery and data saver take
-points off, and heat and memory pressure lower the tier. When the running features add up to more than
+of the strongest phone (low 40, mid 70, high 100). Battery saver, a low battery, data saver and a poor
+network take points off, and heat and memory pressure lower the tier. When the running features add up to more than
 that, the lowest priority ones run reduced (half their share by default), then are skipped. They come
 back as soon as there is room. Priority 100 is never cut.
 
@@ -351,8 +405,8 @@ After remote config loads, call `DeviceProfile.i.refreshForcedTier()`.
 
 `init` takes `DeviceTierRules` (tier thresholds), `DeviceProfilePolicy` (what each tier may use,
 via `DeviceTierLimits`, plus thermal and storage rules), `JankConfig`, `MotionRules`,
-`MediaPreset`, `NetworkPreset`, `featureRules`, `keys`, `specsTimeout`, `maxMemoryDrops`,
-`memoryRecovery` and `refreshEvery`.
+`MediaPreset`, `NetworkPreset`, `NetworkQualityConfig`, `featureRules`, `keys`, `specsTimeout`,
+`maxMemoryDrops`, `memoryRecovery` and `refreshEvery`.
 
 Live rules by default: hot drops one tier, critical two; battery saver keeps motion at most
 reduced and stops particles and autoplay; reduce motion or a zero animation scale turns motion

@@ -1,4 +1,5 @@
 import '../device_profile_state.dart';
+import '../network/network_quality.dart';
 import '../rules/device_resolver.dart';
 
 /// What network work may use on one tier.
@@ -26,9 +27,9 @@ class NetworkBudget {
   int get hashCode => Object.hash(pageSize, imageScale, prefetch);
 }
 
-/// Network sizes per tier, cut back on metered, Data Saver and offline. Copy
-/// and change it: `NetworkPreset(prefetchOnMetered: false)`. Resolving it
-/// keeps the network signals live.
+/// Network sizes per tier, cut back on metered, Data Saver, a poor network and
+/// offline. Copy and change it: `NetworkPreset(prefetchOnMetered: false)`.
+/// Resolving it keeps the network signals and quality live.
 class NetworkPreset implements DeviceResolver<NetworkBudget> {
   /// Creates a preset; the defaults suit most apps.
   const NetworkPreset({
@@ -38,6 +39,8 @@ class NetworkPreset implements DeviceResolver<NetworkBudget> {
     this.prefetchOnMetered = true,
     this.prefetchOnDataSaver = false,
     this.dataSaverImageScale = 0.5,
+    this.prefetchOnPoorNetwork = false,
+    this.poorNetworkImageScale = 0.5,
   });
 
   /// Default for the low tier.
@@ -67,12 +70,26 @@ class NetworkPreset implements DeviceResolver<NetworkBudget> {
   /// Image scale cap under Data Saver or Low Data Mode.
   final double dataSaverImageScale;
 
+  /// Whether prefetch stays on while the network quality is poor.
+  final bool prefetchOnPoorNetwork;
+
+  /// Image scale cap while the network quality is poor.
+  final double poorNetworkImageScale;
+
   @override
   NetworkBudget resolve(DeviceProfileState state) {
     final base = state.pick(low: low, mid: mid, high: high);
     final connection = state.live.connection;
-    final prefetch = base.prefetch && !connection.offline && (prefetchOnMetered || !connection.metered) && (prefetchOnDataSaver || !connection.dataSaver);
-    final scale = connection.dataSaver && base.imageScale > dataSaverImageScale ? dataSaverImageScale : base.imageScale;
+    final poor = state.live.networkQuality == NetworkQuality.poor;
+    final prefetch =
+        base.prefetch &&
+        !connection.offline &&
+        (prefetchOnMetered || !connection.metered) &&
+        (prefetchOnDataSaver || !connection.dataSaver) &&
+        (prefetchOnPoorNetwork || !poor);
+    var scale = base.imageScale;
+    if (connection.dataSaver && scale > dataSaverImageScale) scale = dataSaverImageScale;
+    if (poor && scale > poorNetworkImageScale) scale = poorNetworkImageScale;
     return base.copyWith(prefetch: prefetch, imageScale: scale);
   }
 }

@@ -22,7 +22,7 @@ abstract final class DeviceProfileKeys {
   /// Live listener group: battery level and charging.
   static const String groupBattery = 'battery';
 
-  /// Live listener group: network type, metered and Data Saver.
+  /// Live listener group: network type, metered, Data Saver and the link estimate.
   static const String groupNetwork = 'network';
 
   /// Live listener group: bold text, high contrast and font scale.
@@ -94,6 +94,16 @@ abstract final class DeviceProfileKeys {
   /// Spec map key and signal type: Data Saver or Low Data Mode is on.
   static const String dataSaver = 'dataSaver';
 
+  /// Spec map key and signal type: Android's estimate of the network's download speed in kbps, 0 when unknown.
+  static const String linkDownKbps = 'linkDownKbps';
+
+  /// Spec map key and signal type: Android's estimate of the network's upload speed in kbps, 0 when unknown.
+  static const String linkUpKbps = 'linkUpKbps';
+
+  /// Spec map key and signal type: the cellular radio's generation, one of the `generation*` values below;
+  /// iOS only, empty when unknown.
+  static const String cellularGeneration = 'cellularGeneration';
+
   /// Spec map key: the display's highest refresh rate in Hz.
   static const String refreshRate = 'refreshRate';
 
@@ -154,4 +164,16 @@ abstract final class DeviceProfileKeys {
 
   /// [networkType] value: any other link, such as a VPN or Bluetooth.
   static const String networkOther = 'other';
+
+  /// [cellularGeneration] value: 2G (GPRS, EDGE, CDMA 1x).
+  static const String generation2g = '2g';
+
+  /// [cellularGeneration] value: 3G (UMTS, HSPA, EV-DO).
+  static const String generation3g = '3g';
+
+  /// [cellularGeneration] value: 4G (LTE).
+  static const String generation4g = '4g';
+
+  /// [cellularGeneration] value: 5G (NR).
+  static const String generation5g = '5g';
 }

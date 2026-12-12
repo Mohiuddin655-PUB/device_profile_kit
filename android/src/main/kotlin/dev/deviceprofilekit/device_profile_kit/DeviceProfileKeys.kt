@@ -34,6 +34,8 @@ internal object DeviceProfileKeys {
     const val NETWORK_TYPE = "networkType"
     const val METERED = "metered"
     const val DATA_SAVER = "dataSaver"
+    const val LINK_DOWN_KBPS = "linkDownKbps"
+    const val LINK_UP_KBPS = "linkUpKbps"
     const val REFRESH_RATE = "refreshRate"
     const val SCREEN_WIDTH = "screenWidth"
     const val SCREEN_HEIGHT = "screenHeight"
