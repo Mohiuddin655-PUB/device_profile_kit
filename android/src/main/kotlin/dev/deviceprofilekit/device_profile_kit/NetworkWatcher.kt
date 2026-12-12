@@ -26,8 +26,11 @@ internal class NetworkWatcher(private val context: Context) : SignalWatcher {
                 send(DeviceProfileKeys.METERED, NetworkReader.meteredOf(caps))
             }
 
+            // Offline costs nothing per byte; without this the last network's metered value stays.
             override fun onLost(network: Network) {
                 send(DeviceProfileKeys.NETWORK_TYPE, DeviceProfileKeys.NETWORK_NONE)
+                send(DeviceProfileKeys.METERED, false)
+                send(DeviceProfileKeys.DATA_SAVER, reader.dataSaver())
             }
         }
         manager.registerDefaultNetworkCallback(network)

@@ -2,6 +2,7 @@ import 'device_enums.dart';
 import 'device_live_state.dart';
 import 'device_profile_json.dart';
 import 'device_specs.dart';
+import 'spec_drift.dart';
 import 'rules/device_resolver.dart';
 import 'rules/device_rule.dart';
 
@@ -26,7 +27,8 @@ class DeviceProfileState {
     this.live = const DeviceLiveState(),
   });
 
-  /// The specs this snapshot was made from.
+  /// The specs this snapshot was made from; the values that drift (available RAM, free disk, battery level)
+  /// are the latest read, but changing them alone doesn't make a new snapshot for listeners.
   final DeviceSpecs specs;
 
   /// The tier from the specs (or the delegate's forced tier), before live drops.
@@ -118,10 +120,11 @@ class DeviceProfileState {
   /// JSON with stable keys, for logs and debug screens.
   Map<String, Object?> toJson() => profileStateToJson(this);
 
+  // Specs that differ only in drifting values make an equal snapshot, so a resume refresh wakes no one
+  // unless something the profile depends on changed.
   @override
   bool operator ==(Object other) =>
       other is DeviceProfileState &&
-      identical(other.specs, specs) &&
       other.baseTier == baseTier &&
       other.tier == tier &&
       other.motion == motion &&
@@ -135,11 +138,12 @@ class DeviceProfileState {
       other.diskCacheBytes == diskCacheBytes &&
       other.listCacheExtent == listCacheExtent &&
       other.lowStorage == lowStorage &&
-      other.live == live;
+      other.live == live &&
+      sameSettledSpecs(other.specs, specs);
 
   @override
   int get hashCode => Object.hash(
-    specs,
+    settledSpecsHash(specs),
     baseTier,
     tier,
     motion,

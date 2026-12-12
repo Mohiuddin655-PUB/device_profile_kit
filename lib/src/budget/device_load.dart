@@ -66,6 +66,19 @@ class DeviceLoad {
 
   /// Whether this load always runs in full.
   bool get essential => priority >= 100;
+
+  // By value, so a load written inline in a build doesn't look new on every rebuild.
+  @override
+  bool operator ==(Object other) =>
+      other is DeviceLoad &&
+      other.share == share &&
+      other.reducedShare == reducedShare &&
+      other.priority == priority &&
+      other.group == group &&
+      other.rotate == rotate;
+
+  @override
+  int get hashCode => Object.hash(share, reducedShare, priority, group, rotate);
 }
 
 /// The app's features and how much of the device each one may take, all in percent.

@@ -20,6 +20,10 @@ abstract class DeviceProfileDelegate {
   /// turned slow while it ran, or allows it more again ([MotionMode.full] lifts the cut).
   void onMotionCapped(String label, MotionClass kind, MotionMode cap) {}
 
+  /// Called on every memory pressure warning from the system, even once the tier has dropped as far as
+  /// memory may drop it, so the app can clear its own caches each time.
+  void onMemoryPressure() {}
+
   /// Called when something failed and a fallback was used.
   void onError(String code, Object error, StackTrace stack) {}
 }

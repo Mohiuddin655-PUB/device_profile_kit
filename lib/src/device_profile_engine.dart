@@ -17,13 +17,19 @@ import 'live_drops.dart';
 import 'live_signals.dart';
 import 'rules/device_override.dart';
 import 'rules/device_rule.dart';
+import 'fresh_live.dart';
+import 'spec_drift.dart';
 import 'specs_refresher.dart';
+import 'specs_retry.dart';
+
+part 'device_profile_engine_specs.dart';
 
 /// Reads specs, follows live signals and jank, and reports each new snapshot.
 ///
 /// Kept apart from `DeviceProfile` so a dispose and a later init start clean.
 class DeviceProfileEngine {
-  /// Creates an engine; [onState] gets every snapshot that really changed.
+  /// Creates an engine; [onState] gets every new snapshot, including ones equal to the last but with fresher
+  /// drifting specs, so listeners that compare (a `ValueNotifier`) stay quiet for those.
   DeviceProfileEngine({
     required this.delegate,
     required this.rules,
@@ -37,6 +43,8 @@ class DeviceProfileEngine {
     this.featureRules = const {},
     this._override,
     this.channel = const DeviceProfileChannel(),
+    this.onMemoryPressure,
+    this.retryDelays = SpecsRetry.defaultDelays,
   });
 
   /// The app's hooks.
@@ -63,8 +71,14 @@ class DeviceProfileEngine {
   /// Least time between two spec refreshes caused by resumes.
   final Duration refreshEvery;
 
-  /// Receives each changed snapshot.
+  /// Receives each new snapshot.
   final void Function(DeviceProfileState state) onState;
+
+  /// Called on every memory pressure warning, even once memory drops are at their cap.
+  final VoidCallback? onMemoryPressure;
+
+  /// Waits before each new try of a failed first specs read; after the last, only resumes try.
+  final List<Duration> retryDelays;
 
   /// Rules that replace the budget's flag per feature.
   final Map<DeviceFeature, DeviceRule> featureRules;
@@ -81,18 +95,29 @@ class DeviceProfileEngine {
   JankMonitor? _jankMonitor;
   SpecsRefresher? _refresher;
   LiveDrops? _drops;
+  SpecsRetry? _retry;
   bool _disposed = false;
 
   /// Reads specs and starts watching; reports the first snapshot.
   Future<void> start() async {
     final native = DeviceProfileChannel.isSupported;
-    if (native) _specs = await _readSpecs();
+    final first = native ? await _readSpecs() : const DeviceSpecs();
     if (_disposed) return;
+    _specs = first ?? const DeviceSpecs();
     _baseTier = _forcedTier() ?? rules.classify(_specs);
     _live = DeviceLiveState.fromSpecs(_specs);
     if (native) {
       _signals = channel.signals().listen(_onSignal, onError: _onSignalsError);
-      _refresher = SpecsRefresher(channel: channel, timeout: specsTimeout, every: refreshEvery, onSpecs: _onFreshSpecs, onError: _report)..start();
+      // Mid is only a stand-in while the first read is missing, so it is tried again until it comes.
+      if (first == null) _retry = SpecsRetry(read: _readSpecs, onSpecs: _onFullSpecs, delays: retryDelays)..start();
+      _refresher = SpecsRefresher(
+        channel: channel,
+        timeout: specsTimeout,
+        every: refreshEvery,
+        onSpecs: _onFreshSpecs,
+        onError: _report,
+        before: () => _retry?.now() ?? Future<void>.value(),
+      )..start();
     }
     final drops = _drops = LiveDrops(maxMemoryDrops: maxMemoryDrops, memoryRecovery: memoryRecovery, read: () => _live, write: _update);
     _jankMonitor = JankMonitor(onJank: drops.onJank, onRecover: drops.onJankRecover, config: jank)..start();
@@ -127,19 +152,8 @@ class DeviceProfileEngine {
     _refresher = null;
     _drops?.dispose();
     _drops = null;
-  }
-
-  Future<DeviceSpecs> _readSpecs() async {
-    try {
-      return await channel.specs().timeout(specsTimeout);
-    } on MissingPluginException {
-      // No native side here (a test, or an embedder the kit doesn't cover): mid defaults, quietly.
-    } on TimeoutException catch (error, stack) {
-      _report(DeviceProfileErrors.specsTimeout, error, stack);
-    } on Object catch (error, stack) {
-      _report(DeviceProfileErrors.specsFailed, error, stack);
-    }
-    return const DeviceSpecs();
+    _retry?.dispose();
+    _retry = null;
   }
 
   DeviceTier? _forcedTier() {
@@ -151,25 +165,6 @@ class DeviceProfileEngine {
     }
   }
 
-  void _onSignalsError(Object error, StackTrace stack) {
-    if (error is MissingPluginException) return;
-    _report(DeviceProfileErrors.signalsFailed, error, stack);
-  }
-
-  void _onSignal(DeviceSignal signal) {
-    if (signal.type == DeviceProfileKeys.memoryPressure) return _drops?.onMemoryPressure();
-    final next = applySignal(_live, signal);
-    if (next != null) _update(next.live, next.reason);
-  }
-
-  // A refresh that changed nothing must not wake every listener.
-  void _onFreshSpecs(Map<Object?, Object?> fresh) {
-    final merged = _specs.merge(fresh);
-    if (_disposed || merged == null) return;
-    _specs = merged;
-    _update(_live.copyWith(battery: _specs.battery, connection: _specs.connection), DeviceProfileReason.refresh);
-  }
-
   void _update(DeviceLiveState live, DeviceProfileReason reason) {
     if (_disposed) return;
     _live = live;
@@ -178,9 +173,11 @@ class DeviceProfileEngine {
 
   void _emit(DeviceProfileReason reason, {bool always = false}) {
     final state = policy.resolve(specs: _specs, baseTier: _baseTier, live: _live, override: _override, featureRules: featureRules);
-    if (!always && state == _last) return;
+    final changed = always || state != _last;
     _last = state;
+    // Equal but with fresher drifting specs: kept readable, without waking anyone.
     onState(state);
+    if (!changed) return;
     try {
       delegate.onProfileChanged(state, reason);
     } on Object catch (error, stack) {

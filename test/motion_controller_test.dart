@@ -106,6 +106,8 @@ void main() {
       expect(confetti.mode, MotionMode.still);
       expect(confetti.isAnimating, isFalse);
       hog.release();
+      // Slot listeners hear of the freed room a microtask later.
+      await tester.pump();
       expect(confetti.mode, MotionMode.full);
       expect(confetti.isAnimating, isTrue);
       confetti.dispose();

@@ -8,16 +8,26 @@ import 'motion_watchdog.dart';
 /// turning it into a `MotionController`: its duration is sized for the mode, it rests on [stillValue] while
 /// still, and [onResume] starts it again when the mode allows (a controller can't tell a `repeat` from a
 /// `forward`, so the app says how). Call [detach] before disposing the controller.
+///
+/// A forgotten [detach] doesn't leak: the profile and the watchdog only hold it weakly, and once its controller
+/// is disposed it lets go at the next profile change (asserting in debug builds, as that is a bug).
 class MotionAttachment implements MotionWatchTarget {
   MotionAttachment._(this.controller, this.kind, this.onResume, this._stillValue, String? label, bool watch)
     : _duration = controller.duration,
       _reverseDuration = controller.reverseDuration,
       watchLabel = label ?? controller.debugLabel ?? kind.name {
-    DeviceProfile.i.addListener(_apply);
-    controller.addListener(_holdStill);
-    if (watch) MotionWatchdog.i.watch(this);
+    _link = _Link(this);
+    _finalizer.attach(this, _link, detach: _link);
+    DeviceProfile.i.addListener(_link.onProfile);
+    controller
+      ..addListener(_holdStill)
+      ..addStatusListener(_onStatus);
+    if (watch) MotionWatchdog.i.watch(_link);
     _apply();
   }
+
+  // Drops the profile listener and the watch when an attachment is collected without a detach.
+  static final Finalizer<_Link> _finalizer = Finalizer((link) => link.cut());
 
   /// The controller it drives.
   final AnimationController controller;
@@ -35,15 +45,20 @@ class MotionAttachment implements MotionWatchTarget {
   final double? _stillValue;
   final Duration? _duration;
   final Duration? _reverseDuration;
+  late final _Link _link;
   MotionMode _cap = MotionMode.full;
   MotionMode? _mode;
   bool _wasRunning = false;
+  bool _detached = false;
 
   /// The value it rests on while still; the controller's end by default.
   double get stillValue => _stillValue ?? controller.upperBound;
 
   /// How the animation runs right now.
   MotionMode get mode => _mode ?? MotionMode.full;
+
+  /// Whether [detach] ran, by hand or because the controller was found disposed.
+  bool get isDetached => _detached;
 
   @override
   bool get isAnimating => controller.isAnimating;
@@ -54,7 +69,16 @@ class MotionAttachment implements MotionWatchTarget {
     _apply();
   }
 
+  // AnimationController has no public disposed flag; its description is the only safe way to ask.
+  bool get _controllerDisposed => controller.toStringDetails().contains('; DISPOSED');
+
   void _apply() {
+    if (_detached) return;
+    if (_controllerDisposed) {
+      detach();
+      assert(false, 'MotionAttachment "$watchLabel": its AnimationController was disposed without detach(). Call detach() first.');
+      return;
+    }
     final allowed = DeviceProfile.i.motionFor(kind);
     final mode = allowed.index < _cap.index ? allowed : _cap;
     if (mode == _mode) return;
@@ -75,10 +99,17 @@ class MotionAttachment implements MotionWatchTarget {
   }
 
   // The app may call forward or repeat while still; it settles at once on the still frame.
+  // A disposed controller clears its listeners, so this never runs on one.
   void _holdStill() {
+    MotionWatchdog.i.markRunning(_link, running: controller.isAnimating);
     if (_mode != MotionMode.still || !controller.isAnimating) return;
     _wasRunning = true;
     _rest();
+  }
+
+  // A run that completes or is dismissed ends here; a bare stop() is caught when frame timings arrive.
+  void _onStatus(AnimationStatus status) {
+    if (!status.isAnimating) MotionWatchdog.i.markRunning(_link, running: false);
   }
 
   void _rest() {
@@ -86,14 +117,48 @@ class MotionAttachment implements MotionWatchTarget {
     if (controller.value != stillValue) controller.value = stillValue;
   }
 
-  /// Stops following the profile and puts the controller's own durations back.
+  /// Stops following the profile and puts the controller's own durations back. Safe to call more than once,
+  /// and after the controller was disposed.
   void detach() {
-    MotionWatchdog.i.unwatch(this);
-    DeviceProfile.i.removeListener(_apply);
+    if (_detached) return;
+    _detached = true;
+    _finalizer.detach(_link);
+    _link.cut();
+    if (_controllerDisposed) return;
     controller
       ..removeListener(_holdStill)
+      ..removeStatusListener(_onStatus)
       ..duration = _duration
       ..reverseDuration = _reverseDuration;
+  }
+}
+
+// What the profile and the watchdog hold instead of the attachment, so they never keep it, or its controller, alive.
+class _Link implements MotionWatchTarget {
+  _Link(MotionAttachment attachment) : _attachment = WeakReference(attachment), kind = attachment.kind, watchLabel = attachment.watchLabel;
+
+  final WeakReference<MotionAttachment> _attachment;
+
+  @override
+  final MotionClass kind;
+
+  @override
+  final String watchLabel;
+
+  @override
+  bool get isAnimating => _attachment.target?.isAnimating ?? false;
+
+  @override
+  void capMotion(MotionMode cap) => _attachment.target?.capMotion(cap);
+
+  void onProfile() {
+    final attachment = _attachment.target;
+    attachment == null ? cut() : attachment._apply();
+  }
+
+  void cut() {
+    DeviceProfile.i.removeListener(onProfile);
+    MotionWatchdog.i.unwatch(this);
   }
 }
 

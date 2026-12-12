@@ -1,8 +1,8 @@
-import 'dart:ui';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+
+import 'frame_limit.dart';
 
 /// Settings for [JankMonitor].
 class JankConfig {
@@ -17,6 +17,8 @@ class JankConfig {
     this.fallbackRefreshRate = 60,
     this.warmUp = const Duration(seconds: 5),
     this.recoverAfterSmoothWindows = 10,
+    this.slowFrameFactor = 1,
+    this.minSlowFrame = defaultMinSlowFrame,
   });
 
   /// Whether jank may drop the tier at all. Off in debug builds by default,
@@ -35,8 +37,8 @@ class JankConfig {
   /// Quiet time after a drop, so the new tier gets a fair chance.
   final Duration cooldown;
 
-  /// Most drops per session. A drop steps back up after smooth frames only
-  /// while drops are left, so the last one stays for the session.
+  /// Most jank drops in force at once. Frames are still watched at the cap,
+  /// so smooth windows can step a drop back up and a later slump can drop again.
   final int maxDrops;
 
   /// Refresh rate used when the display does not report one.
@@ -47,6 +49,14 @@ class JankConfig {
 
   /// Smooth windows in a row that step one drop back up; 0 never does.
   final int recoverAfterSmoothWindows;
+
+  /// A frame is slow when its build or raster takes longer than the frame budget times this
+  /// (and longer than [minSlowFrame]).
+  final double slowFrameFactor;
+
+  /// A frame quicker than this is never slow. One 60 Hz frame by default, so a 90 or 120 Hz
+  /// display that still keeps 60 fps doesn't look janky.
+  final Duration minSlowFrame;
 }
 
 /// Watches frame timings and calls [onJank] when frames stay too slow, and
@@ -65,7 +75,7 @@ class JankMonitor {
   final JankConfig config;
 
   final Stopwatch _clock = Stopwatch();
-  late final _MetricsObserver _metrics = _MetricsObserver(() => _budget = null);
+  late final _MetricsObserver _metrics = _MetricsObserver(() => _limit = null);
   int _drops = 0;
   int _active = 0;
   int _frames = 0;
@@ -73,11 +83,15 @@ class JankMonitor {
   int _jankyWindows = 0;
   int _smoothWindows = 0;
   int _quietUntilUs = 0;
-  Duration? _budget;
+  // Read once, and again only after the display's metrics change.
+  Duration? _limit;
   bool _running = false;
 
   /// Drops made this session.
   int get drops => _drops;
+
+  /// Drops in force now, after the ones that stepped back up.
+  int get activeDrops => _active;
 
   /// Starts listening to frame timings.
   void start() {
@@ -98,6 +112,10 @@ class JankMonitor {
     WidgetsBinding.instance.removeObserver(_metrics);
   }
 
+  /// Feeds [timings] as if the engine reported them, so tests can drive the judging.
+  @visibleForTesting
+  void addTimingsForTest(List<FrameTiming> timings) => _onTimings(timings);
+
   void _onTimings(List<FrameTiming> timings) {
     if (_clock.elapsedMicroseconds < _quietUntilUs) return;
     // Frames drawn while hidden or covered say nothing about what the user sees.
@@ -107,12 +125,10 @@ class JankMonitor {
       _slow = 0;
       return;
     }
-    final budget = _budget ??= _frameBudget();
+    final limit = _limit ??= slowFrameLimit(fallbackHz: config.fallbackRefreshRate, factor: config.slowFrameFactor, floor: config.minSlowFrame);
     for (final timing in timings) {
       _frames++;
-      // Build and raster run in parallel threads, so the slower one sets the pace.
-      final cost = timing.buildDuration > timing.rasterDuration ? timing.buildDuration : timing.rasterDuration;
-      if (cost > budget) _slow++;
+      if (frameCost(timing) > limit) _slow++;
       // After a drop the rest of this batch belongs to the cooldown.
       if (_frames >= config.windowFrames && _closeWindow()) return;
     }
@@ -124,7 +140,11 @@ class JankMonitor {
     _slow = 0;
     _jankyWindows = janky ? _jankyWindows + 1 : 0;
     _smoothWindows = janky ? 0 : _smoothWindows + 1;
-    if (_jankyWindows >= config.windowsInRow) return _drop();
+    if (_jankyWindows >= config.windowsInRow) {
+      if (_active < config.maxDrops) return _drop();
+      // At the cap: nothing left to cut, but keep counting so a later smooth run can step back up.
+      _jankyWindows = 0;
+    }
     final recoverAfter = config.recoverAfterSmoothWindows;
     if (_active > 0 && recoverAfter > 0 && _smoothWindows >= recoverAfter) {
       _active--;
@@ -140,17 +160,8 @@ class JankMonitor {
     _drops++;
     _active++;
     _quietUntilUs = _clock.elapsedMicroseconds + config.cooldown.inMicroseconds;
-    if (_drops >= config.maxDrops) dispose();
     onJank();
     return true;
-  }
-
-  // Read once, and again only after the display's metrics change.
-  Duration _frameBudget() {
-    final displays = PlatformDispatcher.instance.displays;
-    final rate = displays.isEmpty ? 0.0 : displays.first.refreshRate;
-    final hz = rate > 0 ? rate : config.fallbackRefreshRate;
-    return Duration(microseconds: (Duration.microsecondsPerSecond / hz).round());
   }
 }
 

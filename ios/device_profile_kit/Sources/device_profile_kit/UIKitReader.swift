@@ -3,23 +3,28 @@ import UIKit
 // UIKit values; every function here must run on main.
 enum UIKitReader {
   static func read() -> [String: Any] {
-    var values = battery()
-    values.merge(display()) { _, new in new }
-    values.merge(accessibility()) { _, new in new }
-    values[DeviceProfileKeys.reduceMotion] = UIAccessibility.isReduceMotionEnabled
+    var values = refresh()
     values[DeviceProfileKeys.backgroundRestricted] = backgroundRestricted()
     return values
   }
 
-  // The level is -1 until monitoring is on (and always on the simulator). Monitoring is put back
-  // as it was, so a one-off read doesn't leave it on while the battery group isn't watched.
+  /// What can change while the app runs; display too, as an iPad's window scene can move screens.
+  static func refresh() -> [String: Any] {
+    var values = battery()
+    values.merge(display()) { _, new in new }
+    values.merge(accessibility()) { _, new in new }
+    values[DeviceProfileKeys.reduceMotion] = UIAccessibility.isReduceMotionEnabled
+    return values
+  }
+
+  // The level is -1 until monitoring is on (and always on the simulator). The shared count puts it
+  // back as it was, so a one-off read doesn't leave it on, nor turn off another user's monitoring.
   static func battery() -> [String: Any] {
     let device = UIDevice.current
-    let wasMonitoring = device.isBatteryMonitoringEnabled
-    if !wasMonitoring { device.isBatteryMonitoringEnabled = true }
+    BatteryMonitoring.acquire()
     let level = device.batteryLevel
     let state = device.batteryState
-    if !wasMonitoring { device.isBatteryMonitoringEnabled = false }
+    BatteryMonitoring.release()
     return [
       DeviceProfileKeys.batteryLevel: level < 0 ? -1.0 : (Double(level) * 20).rounded() / 20,
       DeviceProfileKeys.charging: state == .charging || state == .full,

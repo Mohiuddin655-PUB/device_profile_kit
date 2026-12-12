@@ -7,7 +7,8 @@ import 'device_budget.dart';
 import 'device_load.dart';
 
 /// An item in a list or grid, such as a video tile, that takes its room in the [DeviceBudget] only while
-/// on screen. Its priority follows how much of it shows and how near the middle it is, so the best placed
+/// truly seen: inside every scroll view around it, on the current route, and not in a muted (offstage)
+/// subtree. Its priority follows how much of it shows and how near the middle it is, so the best placed
 /// items run first; [builder]'s `pick` makes it the latest of its group, such as on a tap.
 class DeviceBudgetItem extends StatefulWidget {
   /// Creates an item.
@@ -45,48 +46,84 @@ class DeviceBudgetItem extends StatefulWidget {
 
 class _DeviceBudgetItemState extends State<DeviceBudgetItem> {
   DeviceBudgetSlot? _slot;
-  ScrollPosition? _position;
+  List<ScrollableState> _scrollables = const [];
+  // Kept apart from _scrollables: a scroll view given a new controller has already swapped its position.
+  List<ScrollPosition> _positions = const [];
+  Size _screen = Size.zero;
+  // Under a pushed route, or in a route being popped, nothing of it is seen even though it still lays out.
+  bool _current = true;
+  // Offstage and muted subtrees (a covered route kept alive, a hidden tab) turn tickers off.
+  bool _ticking = true;
   bool _queued = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final position = Scrollable.maybeOf(context)?.position;
-    if (position != _position) {
-      _position?.removeListener(_queue);
-      _position = position?..addListener(_queue);
-    }
+    _current = ModalRoute.isCurrentOf(context) ?? true;
+    _ticking = TickerMode.valuesOf(context).enabled;
+    _screen = MediaQuery.sizeOf(context);
+    _listen(_enclosing());
+    _queue();
+  }
+
+  @override
+  void didUpdateWidget(DeviceBudgetItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // DeviceLoad compares by value, so an inline load rebuilt with the same numbers keeps its room.
+    if (oldWidget.feature != widget.feature || oldWidget.load != widget.load) _drop(rebuild: false);
     _queue();
   }
 
   @override
   void dispose() {
-    _position?.removeListener(_queue);
+    _listen(const []);
     _drop(rebuild: false);
     super.dispose();
+  }
+
+  // Every scroll view around the item, nearest first: a tile in a carousel inside a feed is seen only
+  // where both show it.
+  List<ScrollableState> _enclosing() {
+    // Depends on the nearest of each axis, so a scroll view given a new controller is followed.
+    Scrollable.maybeOf(context, axis: Axis.vertical);
+    Scrollable.maybeOf(context, axis: Axis.horizontal);
+    final found = <ScrollableState>[];
+    for (var s = Scrollable.maybeOf(context); s != null; s = s.context.findAncestorStateOfType<ScrollableState>()) {
+      found.add(s);
+    }
+    return found;
+  }
+
+  void _listen(List<ScrollableState> scrollables) {
+    for (final position in _positions) {
+      position.removeListener(_queue);
+    }
+    _scrollables = scrollables;
+    _positions = [for (final s in scrollables) s.position..addListener(_queue)];
   }
 
   // One measure per frame, however many scroll events it brings.
   void _queue() {
     if (_queued) return;
     _queued = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
+    final scheduler = SchedulerBinding.instance;
+    scheduler.addPostFrameCallback((_) {
       _queued = false;
       if (mounted) _measure();
     });
+    scheduler.ensureVisualUpdate();
   }
 
   void _measure() {
     final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return;
+    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
-    final screen = Offset.zero & MediaQuery.sizeOf(context);
-    final shown = rect.intersect(screen);
-    final visible = shown.isEmpty ? 0.0 : (shown.width * shown.height) / (rect.width * rect.height);
-    if (visible < widget.minVisible) {
+    final visible = _current && _ticking ? _visible(rect) : 0.0;
+    if (visible < widget.minVisible || visible == 0) {
       _drop();
       return;
     }
+    final screen = Offset.zero & _screen;
     final reach = screen.size.shortestSide / 2 + screen.size.longestSide / 2;
     final nearMiddle = 1 - math.min(1.0, (rect.center - screen.center).distance / reach);
     final score = visible * 0.6 + nearMiddle * 0.4;
@@ -99,6 +136,18 @@ class _DeviceBudgetItemState extends State<DeviceBudgetItem> {
     } else if ((slot.load.priority - priority).abs() >= 1) {
       slot.update(priority: priority);
     }
+  }
+
+  // The share of [rect] left after clipping to the screen and to every scroll view's viewport.
+  double _visible(Rect rect) {
+    var shown = rect.intersect(Offset.zero & _screen);
+    for (final s in _scrollables) {
+      final viewport = s.context.findRenderObject();
+      if (viewport is! RenderBox || !viewport.attached || !viewport.hasSize) continue;
+      shown = shown.intersect(viewport.localToGlobal(Offset.zero) & viewport.size);
+    }
+    if (shown.isEmpty) return 0;
+    return (shown.width * shown.height) / (rect.width * rect.height);
   }
 
   void _drop({bool rebuild = true}) {

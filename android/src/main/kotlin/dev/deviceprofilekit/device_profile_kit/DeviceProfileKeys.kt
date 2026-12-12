@@ -44,6 +44,7 @@ internal object DeviceProfileKeys {
     const val STANDBY_BUCKET = "standbyBucket"
     const val BACKGROUND_RESTRICTED = "backgroundRestricted"
     const val MEMORY_PRESSURE = "memoryPressure"
+    const val IS_EMULATOR = "isEmulator"
 
     const val SIGNAL_TYPE = "type"
     const val SIGNAL_VALUE = "value"

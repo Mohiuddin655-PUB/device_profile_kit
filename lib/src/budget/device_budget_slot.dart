@@ -14,14 +14,19 @@ class DeviceBudgetSlot extends ChangeNotifier implements ValueListenable<DeviceL
   // When it last had a rotation turn; the longest waiting goes next.
   int _lastTurn = 0;
   DeviceLoadMode _mode = DeviceLoadMode.full;
+  // The mode listeners last heard; null until the slot is first ranked.
+  DeviceLoadMode? _told;
   bool _released = false;
 
   /// What it costs and how much it matters.
   DeviceLoad get load => _load;
 
-  /// How the feature may run right now.
+  /// How the feature may run right now. Always current; listeners hear of a change once the frame is done.
   @override
-  DeviceLoadMode get value => _mode;
+  DeviceLoadMode get value {
+    if (!_released) DeviceBudget.i._settle();
+    return _mode;
+  }
 
   /// Changes what it costs or how much it matters, such as a higher priority while it is most in view.
   void update({double? priority, double? share, double? reducedShare}) {
@@ -29,7 +34,7 @@ class DeviceBudgetSlot extends ChangeNotifier implements ValueListenable<DeviceL
     final next = _load.copyWith(priority: priority, share: share, reducedShare: reducedShare);
     if (next.priority == _load.priority && next.share == _load.share && next.lightShare == _load.lightShare) return;
     _load = next;
-    DeviceBudget.i._share();
+    DeviceBudget.i._changed();
   }
 
   /// Makes it the latest of its group, such as when the user taps it: it plays before every other member,
@@ -37,13 +42,15 @@ class DeviceBudgetSlot extends ChangeNotifier implements ValueListenable<DeviceL
   void bump() {
     if (_released) return;
     _touched = DeviceBudget.i._tick();
-    DeviceBudget.i._share();
+    DeviceBudget.i._changed();
   }
 
-  void _set(DeviceLoadMode mode) {
-    if (mode == _mode) return;
-    _mode = mode;
+  // Tells listeners only when the mode moved since they last heard.
+  bool _tell() {
+    if (_released || _told == _mode) return false;
+    _told = _mode;
     notifyListeners();
+    return true;
   }
 
   /// Gives the room back, so lower features may come back.

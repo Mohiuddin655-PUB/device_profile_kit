@@ -125,6 +125,9 @@ abstract final class DeviceProfileKeys {
   /// Signal type: the system is short of memory.
   static const String memoryPressure = 'memoryPressure';
 
+  /// Spec map key: the app runs on an emulator or simulator, not real hardware.
+  static const String isEmulator = 'isEmulator';
+
   /// Signal map key: which condition changed.
   static const String signalType = 'type';
 

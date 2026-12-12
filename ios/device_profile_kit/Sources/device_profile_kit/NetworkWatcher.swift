@@ -1,62 +1,119 @@
 import Foundation
 import Network
 
-// A path monitor runs only while Dart watches the network group; a cancelled monitor can't be
-// restarted, so each start makes a new one, and a one-off read uses a short-lived one of its own.
+// One path monitor shared by every Flutter engine's stream handler, so one engine stopping can't
+// silence another. It runs while any subscriber watches the network group, or until the first
+// path after a read found none. A cancelled monitor can't be restarted, so each run makes a new one.
+// Reads never wait for a path: a read before the first one gets nil, and the path follows as a signal.
 final class NetworkWatcher {
   static let shared = NetworkWatcher()
 
-  private let queue = DispatchQueue(label: "dev.deviceprofilekit.network", qos: .utility)
-  private let lock = NSLock()
-  private var monitor: NWPathMonitor?
-  private var latest: [String: Any]?
+  typealias Handler = ([String: Any]) -> Void
 
-  /// Called on main with every new path while watching; set and cleared on main.
-  var onChange: (([String: Any]) -> Void)?
-
-  func start() {
-    lock.lock()
-    defer { lock.unlock() }
-    if monitor != nil { return }
-    let next = NWPathMonitor()
-    next.pathUpdateHandler = { [weak self] path in self?.update(path) }
-    next.start(queue: queue)
-    monitor = next
+  private struct Subscriber {
+    var watching: Bool
+    let handler: Handler
   }
 
-  func stop() {
+  // A one-off path older than this is not handed to a handler that subscribes late.
+  private static let unclaimedLifetime: TimeInterval = 10
+
+  private let queue = DispatchQueue(label: "dev.deviceprofilekit.network", qos: .utility)
+  private let lock = NSLock()
+  private var subscribers: [UUID: Subscriber] = [:]
+  private var monitor: NWPathMonitor?
+  // Only valid while the monitor runs; a stopped monitor's last path goes stale.
+  private var latest: [String: Any]?
+  private var oneOffPending = false
+  // The specs read runs before Dart listens, so its one-off path usually lands with nobody to tell.
+  private var unclaimed: (values: [String: Any], at: Date)?
+
+  /// Receives one-off paths, and every path while [setWatching] is on. Handlers run on main.
+  func subscribe(_ handler: @escaping Handler) -> UUID {
+    let token = UUID()
     lock.lock()
-    let old = monitor
-    monitor = nil
-    latest = nil
+    subscribers[token] = Subscriber(watching: false, handler: handler)
+    let pending = unclaimed
+    unclaimed = nil
+    lock.unlock()
+    if let pending = pending, Date().timeIntervalSince(pending.at) < NetworkWatcher.unclaimedLifetime {
+      DispatchQueue.main.async { handler(pending.values) }
+    }
+    return token
+  }
+
+  func unsubscribe(_ token: UUID) {
+    lock.lock()
+    subscribers.removeValue(forKey: token)
+    let old = settleLocked()
     lock.unlock()
     old?.cancel()
   }
 
-  /// The current path; waits briefly for a fresh one when not watching, so call it off main.
-  func current() -> [String: Any] {
-    if let values = snapshot() { return values }
-    let once = NWPathMonitor()
-    let box = OnePath()
-    once.pathUpdateHandler = { path in box.set(NetworkWatcher.values(of: path)) }
-    once.start(queue: queue)
-    let values = box.wait(seconds: 0.5)
-    once.cancel()
-    return values ?? [:]
+  func setWatching(_ token: UUID, _ on: Bool) {
+    lock.lock()
+    subscribers[token]?.watching = on
+    var old: NWPathMonitor?
+    var known: (handler: Handler, values: [String: Any])?
+    if on {
+      startLocked()
+      // A monitor already running won't repeat its path, and a group sends its values at once.
+      if let values = latest, let handler = subscribers[token]?.handler { known = (handler, values) }
+    } else {
+      old = settleLocked()
+    }
+    lock.unlock()
+    old?.cancel()
+    if let known = known { DispatchQueue.main.async { known.handler(known.values) } }
   }
 
-  private func snapshot() -> [String: Any]? {
+  /// The running monitor's last path, or nil after starting a one-off whose path every subscriber gets.
+  func latestOrRequest() -> [String: Any]? {
     lock.lock()
     defer { lock.unlock() }
-    return latest
+    if let values = latest { return values }
+    oneOffPending = true
+    startLocked()
+    return nil
   }
 
-  private func update(_ path: NWPath) {
+  private func startLocked() {
+    if monitor != nil { return }
+    let next = NWPathMonitor()
+    next.pathUpdateHandler = { [weak self, weak next] path in
+      guard let self = self, let next = next else { return }
+      self.update(path, from: next)
+    }
+    monitor = next
+    next.start(queue: queue)
+  }
+
+  // Returns the monitor to cancel, outside the lock, once nobody needs it.
+  private func settleLocked() -> NWPathMonitor? {
+    if oneOffPending || subscribers.values.contains(where: { $0.watching }) { return nil }
+    let old = monitor
+    monitor = nil
+    latest = nil
+    return old
+  }
+
+  private func update(_ path: NWPath, from source: NWPathMonitor) {
     let values = NetworkWatcher.values(of: path)
     lock.lock()
+    // A path from a monitor already replaced or stopped would overwrite a newer one.
+    guard source === monitor else {
+      lock.unlock()
+      return
+    }
     latest = values
+    let oneOff = oneOffPending
+    oneOffPending = false
+    if oneOff { unclaimed = (values, Date()) }
+    let targets = subscribers.values.filter { oneOff || $0.watching }.map { $0.handler }
+    let old = settleLocked()
     lock.unlock()
-    DispatchQueue.main.async { [weak self] in self?.onChange?(values) }
+    old?.cancel()
+    DispatchQueue.main.async { targets.forEach { $0(values) } }
   }
 
   // isExpensive is cellular or a hotspot; isConstrained is Low Data Mode.
@@ -74,27 +131,5 @@ final class NetworkWatcher {
     if path.usesInterfaceType(.cellular) { return DeviceProfileKeys.networkCellular }
     if path.usesInterfaceType(.wiredEthernet) { return DeviceProfileKeys.networkEthernet }
     return DeviceProfileKeys.networkOther
-  }
-}
-
-// The first path of a one-off monitor, handed from its queue to the waiting reader.
-private final class OnePath {
-  private let lock = NSLock()
-  private let ready = DispatchSemaphore(value: 0)
-  private var values: [String: Any]?
-
-  func set(_ next: [String: Any]) {
-    lock.lock()
-    let first = values == nil
-    values = next
-    lock.unlock()
-    if first { ready.signal() }
-  }
-
-  func wait(seconds: Double) -> [String: Any]? {
-    _ = ready.wait(timeout: .now() + seconds)
-    lock.lock()
-    defer { lock.unlock() }
-    return values
   }
 }

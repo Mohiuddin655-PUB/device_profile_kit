@@ -17,23 +17,38 @@ enum SpecsReader {
       DeviceProfileKeys.cpuMaxFreqMhz: 0,
       DeviceProfileKeys.mediaPerformanceClass: 0,
       DeviceProfileKeys.is64Bit: MemoryLayout<Int>.size == 8,
-      DeviceProfileKeys.powerSave: process.isLowPowerModeEnabled,
-      DeviceProfileKeys.thermal: thermalLevel(process.thermalState),
+      DeviceProfileKeys.isEmulator: isSimulator,
     ]
-    specs.merge(main) { _, new in new }
-    specs.merge(refresh(main: [:])) { _, new in new }
+    // The first frame waits for specs, so the network isn't waited for: the real value follows
+    // through the signals stream as soon as a path arrives.
+    specs[DeviceProfileKeys.networkType] = DeviceProfileKeys.networkUnknown
+    specs.merge(refresh(main: main)) { _, new in new }
     return specs
   }
 
-  /// Only what drifts while the app runs, so a resume costs a few cheap reads.
+  /// Only what can change while the app runs, so a resume costs a few cheap reads.
   static func refresh(main: [String: Any]) -> [String: Any] {
+    let process = ProcessInfo.processInfo
     var specs = main
+    specs[DeviceProfileKeys.powerSave] = process.isLowPowerModeEnabled
+    specs[DeviceProfileKeys.thermal] = thermalLevel(process.thermalState)
     specs[DeviceProfileKeys.availableRamBytes] = Int64(clamping: os_proc_available_memory())
     let disk = diskBytes()
     if let total = disk.total { specs[DeviceProfileKeys.totalDiskBytes] = total }
     if let free = disk.free { specs[DeviceProfileKeys.freeDiskBytes] = free }
-    specs.merge(NetworkWatcher.shared.current()) { _, new in new }
+    // No path yet: the keys are left out so Dart keeps what it has, and the path follows as a signal.
+    if let network = NetworkWatcher.shared.latestOrRequest() {
+      specs.merge(network) { _, new in new }
+    }
     return specs
+  }
+
+  private static var isSimulator: Bool {
+    #if targetEnvironment(simulator)
+      return true
+    #else
+      return false
+    #endif
   }
 
   static func thermalLevel(_ state: ProcessInfo.ThermalState) -> Int {

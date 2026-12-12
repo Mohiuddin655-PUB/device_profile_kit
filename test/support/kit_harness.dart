@@ -39,3 +39,10 @@ FrameTiming frame(Duration build, {Duration raster = Duration.zero}) {
   final r = raster.inMicroseconds;
   return FrameTiming(vsyncStart: 0, buildStart: 0, buildFinish: b, rasterStart: b, rasterFinish: b + r, rasterFinishWallTime: b + r);
 }
+
+/// A frame from [startUs] (timeline microseconds) whose build took [build] and raster took [raster].
+FrameTiming frameAt(int startUs, Duration build, {Duration raster = Duration.zero}) {
+  final b = startUs + build.inMicroseconds;
+  final r = b + raster.inMicroseconds;
+  return FrameTiming(vsyncStart: startUs, buildStart: startUs, buildFinish: b, rasterStart: b, rasterFinish: r, rasterFinishWallTime: r);
+}

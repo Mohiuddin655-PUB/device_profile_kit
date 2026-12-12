@@ -12,6 +12,7 @@ final class SignalsStreamHandler: NSObject, FlutterStreamHandler {
   private var observers: [NSObjectProtocol] = []
   private var groupObservers: [String: [NSObjectProtocol]] = [:]
   private var lastSent: [String: NSObject] = [:]
+  private var networkToken: UUID?
 
   // Kept across listens, so a call that lands before onListen still applies.
   private var wanted: Set<String> = []
@@ -20,6 +21,10 @@ final class SignalsStreamHandler: NSObject, FlutterStreamHandler {
     stop()
     sink = events
     observers = observeCore()
+    // Subscribed for the whole listen: a specs or refresh read that found no path sends it here later.
+    networkToken = NetworkWatcher.shared.subscribe { [weak self] values in
+      values.forEach { self?.send($0.key, $0.value) }
+    }
     applyGroups()
     return nil
   }
@@ -40,6 +45,8 @@ final class SignalsStreamHandler: NSObject, FlutterStreamHandler {
     observers.forEach { NotificationCenter.default.removeObserver($0) }
     observers.removeAll()
     for group in Array(groupObservers.keys) { stopGroup(group) }
+    if let token = networkToken { NetworkWatcher.shared.unsubscribe(token) }
+    networkToken = nil
     lastSent.removeAll()
     sink = nil
   }
@@ -78,7 +85,7 @@ final class SignalsStreamHandler: NSObject, FlutterStreamHandler {
   private func startGroup(_ group: String) -> [NSObjectProtocol] {
     switch group {
     case DeviceProfileKeys.groupBattery:
-      UIDevice.current.isBatteryMonitoringEnabled = true
+      BatteryMonitoring.acquire()
       let sendBattery = { UIKitReader.battery().forEach { self.send($0.key, $0.value) } }
       sendBattery()
       return [
@@ -86,10 +93,7 @@ final class SignalsStreamHandler: NSObject, FlutterStreamHandler {
         observe(UIDevice.batteryStateDidChangeNotification, sendBattery),
       ]
     case DeviceProfileKeys.groupNetwork:
-      NetworkWatcher.shared.onChange = { [weak self] values in
-        values.forEach { self?.send($0.key, $0.value) }
-      }
-      NetworkWatcher.shared.start()
+      if let token = networkToken { NetworkWatcher.shared.setWatching(token, true) }
       return []
     case DeviceProfileKeys.groupAccessibility:
       let sendAccessibility = { UIKitReader.accessibility().forEach { self.send($0.key, $0.value) } }
@@ -108,10 +112,9 @@ final class SignalsStreamHandler: NSObject, FlutterStreamHandler {
     groupObservers.removeValue(forKey: group)?.forEach { NotificationCenter.default.removeObserver($0) }
     switch group {
     case DeviceProfileKeys.groupBattery:
-      UIDevice.current.isBatteryMonitoringEnabled = false
+      BatteryMonitoring.release()
     case DeviceProfileKeys.groupNetwork:
-      NetworkWatcher.shared.onChange = nil
-      NetworkWatcher.shared.stop()
+      if let token = networkToken { NetworkWatcher.shared.setWatching(token, false) }
     default:
       break
     }

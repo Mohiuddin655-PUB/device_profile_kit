@@ -34,6 +34,7 @@ class _DeviceBudgetGateState extends State<DeviceBudgetGate> {
   @override
   void didUpdateWidget(DeviceBudgetGate oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // DeviceLoad compares by value, so an inline load rebuilt with the same numbers keeps its room.
     if (oldWidget.feature == widget.feature && oldWidget.load == widget.load) return;
     _slot.release();
     _slot = DeviceBudget.i.acquire(widget.feature, load: widget.load);

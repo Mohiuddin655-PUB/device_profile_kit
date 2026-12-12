@@ -42,7 +42,12 @@ class DeviceProfileChannel {
     return DeviceSpecs.fromMap(map ?? const <Object?, Object?>{});
   }
 
-  /// Reads only the specs that drift: available RAM, free disk, battery, network.
+  /// Reads only the specs that can change while the app runs: available RAM,
+  /// free disk, battery, network, thermal, power saving, motion, accessibility
+  /// and display (a foldable changes size when it opens).
+  ///
+  /// On iOS the network keys are left out until a path is known; the path then
+  /// arrives through [signals].
   Future<Map<Object?, Object?>> refresh() async {
     final map = await _method.invokeMapMethod<Object?, Object?>(DeviceProfileKeys.refreshMethod);
     return map ?? const <Object?, Object?>{};

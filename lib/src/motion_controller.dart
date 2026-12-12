@@ -65,6 +65,7 @@ class MotionController extends AnimationController implements MotionWatchTarget 
   bool _loopReverse = false;
   final Stopwatch _clock = Stopwatch()..start();
   int _lastPaintUs = -1 << 30;
+  bool _marked = false;
 
   /// How the animation runs right now.
   MotionMode get mode => _mode;
@@ -153,8 +154,22 @@ class MotionController extends AnimationController implements MotionWatchTarget 
 
   bool get _capsFrames => _mode == MotionMode.reduced && !MotionRules.shortensWhenReduced(kind);
 
+  // Stops always come through here, ending a run or not, so the watchdog learns the exact moment.
+  @override
+  void stop({bool canceled = true}) {
+    super.stop(canceled: canceled);
+    if (!_marked) return;
+    _marked = false;
+    MotionWatchdog.i.markRunning(this, running: false);
+  }
+
   @override
   void notifyListeners() {
+    // The first tick of a run is the earliest moment it is known to move.
+    if (!_marked && isAnimating) {
+      _marked = true;
+      MotionWatchdog.i.markRunning(this, running: true);
+    }
     // The last frame of a run always paints, so it never stops short of its end.
     if (_capsFrames && isAnimating) {
       final now = _clock.elapsedMicroseconds;

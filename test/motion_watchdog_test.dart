@@ -8,7 +8,12 @@ MotionWatchdog get dog => MotionWatchdog.i;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() => dog.config = const MotionWatchdogConfig(enabled: true));
+  // Test frames are stamped from 0, so runs are too.
+  setUp(() {
+    dog
+      ..config = const MotionWatchdogConfig(enabled: true)
+      ..clock = () => 0;
+  });
   tearDown(dog.resetForTest);
 
   test('an animation running through slow frames is cut full, reduced, then still', () {

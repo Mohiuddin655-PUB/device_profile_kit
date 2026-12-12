@@ -1,77 +1,30 @@
 import 'dart:async';
+import 'dart:developer' show Timeline;
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' show FramePhase;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'frame_limit.dart';
 import 'motion_rules.dart';
+import 'motion_watch_record.dart';
+import 'motion_watch_target.dart';
+import 'motion_watchdog_config.dart';
 
-/// How the [MotionWatchdog] judges a single animation.
-class MotionWatchdogConfig {
-  /// Creates a config. On only in profile and release builds by default, where frame times are real.
-  const MotionWatchdogConfig({
-    this.enabled = kProfileMode || kReleaseMode,
-    this.kinds = const {MotionClass.decorative, MotionClass.ambient, MotionClass.heavy},
-    this.minFrames = 60,
-    this.slowFrameRatio = 0.3,
-    this.baselineFactor = 2,
-    this.recoverAfter = const Duration(minutes: 2),
-    this.maxRecoverAfter = const Duration(minutes: 30),
-    this.fallbackRefreshRate = 60,
-  });
+export 'motion_watch_target.dart';
+export 'motion_watchdog_config.dart';
 
-  /// Whether animations are watched at all.
-  final bool enabled;
-
-  /// The classes that are watched; essential and feedback motion is left alone by default.
-  final Set<MotionClass> kinds;
-
-  /// Frames an animation must run before it is judged.
-  final int minFrames;
-
-  /// Share of slow frames while it runs that counts as too heavy.
-  final double slowFrameRatio;
-
-  /// It must also be this many times slower than frames with no watched animation running,
-  /// so a page that is slow anyway doesn't get its animations blamed.
-  final double baselineFactor;
-
-  /// How long a cut-back animation waits before it may try one step more; doubles each time it is cut again.
-  final Duration recoverAfter;
-
-  /// The longest wait before trying again.
-  final Duration maxRecoverAfter;
-
-  /// Refresh rate used when the display doesn't report one.
-  final double fallbackRefreshRate;
-}
-
-/// One animation the [MotionWatchdog] can judge and cut back.
-abstract interface class MotionWatchTarget {
-  /// A name for reports, such as the controller's debug label.
-  String get watchLabel;
-
-  /// What the animation is for.
-  MotionClass get kind;
-
-  /// Whether it is moving right now.
-  bool get isAnimating;
-
-  /// The most motion it may use now; [MotionMode.full] lifts the cap.
-  void capMotion(MotionMode cap);
-}
-
-class _Watch {
-  MotionMode cap = MotionMode.full;
-  int frames = 0;
-  int slow = 0;
-  int cuts = 0;
-  Timer? recover;
-}
+// FrameTiming stamps come from the engine's clock, which is the Dart timeline clock.
+int _timelineNow() => Timeline.now;
 
 /// Watches frame times while each animation runs, and cuts back only the one that makes frames slow:
 /// full to reduced, then to still. It tries again after a while, waiting longer each time it is cut again.
+///
+/// A frame counts for an animation only if it ran through the frame's whole span, from vsync to raster end.
+/// An animation is judged by the frames it ran through alone when there are enough of them; when it mostly
+/// ran with others, it is blamed only if frames were slow with it and not when the others ran without it; and
+/// when they always ran together, the heaviest kind is cut first, then the one started last.
 class MotionWatchdog {
   MotionWatchdog._();
 
@@ -84,17 +37,19 @@ class MotionWatchdog {
   /// Called when an animation is cut back or allowed more again, for logs and reports.
   void Function(MotionWatchTarget target, MotionMode cap)? onCap;
 
-  final Map<MotionWatchTarget, _Watch> _watched = {};
-  int _baseFrames = 0;
-  int _baseSlow = 0;
+  /// The clock run times are stamped with, in microseconds; tests may replace it.
+  @visibleForTesting
+  int Function() clock = _timelineNow;
+
+  final Map<MotionWatchTarget, MotionWatchRecord> _watched = {};
+  final FrameBaseline _base = FrameBaseline();
   bool _listening = false;
-  double _budgetHz = 0;
-  Duration _budget = Duration.zero;
 
   /// Starts judging [target], if its class is watched.
   void watch(MotionWatchTarget target) {
     if (!config.enabled || !config.kinds.contains(target.kind)) return;
-    _watched[target] = _Watch();
+    final record = _watched[target] = MotionWatchRecord();
+    if (target.isAnimating) record.started(clock());
     if (_listening) return;
     _listening = true;
     SchedulerBinding.instance.addTimingsCallback(_onTimings);
@@ -108,6 +63,14 @@ class MotionWatchdog {
     SchedulerBinding.instance.removeTimingsCallback(_onTimings);
   }
 
+  /// Tells the watchdog the moment [target] starts or stops moving, so frames are matched to it exactly.
+  /// Targets that don't call it are checked when frame timings arrive, which is later and so counts fewer frames.
+  void markRunning(MotionWatchTarget target, {required bool running}) {
+    final record = _watched[target];
+    if (record == null) return;
+    running ? record.started(clock()) : record.stopped(clock());
+  }
+
   /// The animations cut back right now, by label, for debugging.
   Map<String, String> get report => {
     for (final entry in _watched.entries)
@@ -118,89 +81,115 @@ class MotionWatchdog {
   @visibleForTesting
   void addTimingsForTest(List<FrameTiming> timings) => _onTimings(timings);
 
-  /// Forgets every watched animation, the baseline and the callbacks, so tests start clean.
+  /// Forgets every watched animation, the baseline, the clock and the callbacks, so tests start clean.
   @visibleForTesting
   void resetForTest() {
-    for (final watch in _watched.values) {
-      watch.recover?.cancel();
+    for (final record in _watched.values) {
+      record.recover?.cancel();
     }
     _watched.clear();
-    _baseFrames = 0;
-    _baseSlow = 0;
+    _base.clear();
     if (_listening) SchedulerBinding.instance.removeTimingsCallback(_onTimings);
     _listening = false;
     config = const MotionWatchdogConfig();
+    clock = _timelineNow;
     onCap = null;
   }
 
   void _onTimings(List<FrameTiming> timings) {
-    final running = [
+    final now = clock();
+    for (final MapEntry(key: target, value: record) in _watched.entries) {
+      target.isAnimating ? record.started(now) : record.stopped(now);
+    }
+    // A still animation doesn't move, so it can't be what makes frames slow.
+    final live = [
       for (final entry in _watched.entries)
-        if (entry.key.isAnimating && entry.value.cap != MotionMode.still) entry,
+        if (entry.value.cap != MotionMode.still) entry,
     ];
-    final budget = _frameBudget();
+    final limit = slowFrameLimit(fallbackHz: config.fallbackRefreshRate, factor: config.slowFrameFactor, floor: config.minSlowFrame);
     for (final timing in timings) {
-      // Build and raster run on their own threads, so the slower one sets the pace.
-      final cost = timing.buildDuration > timing.rasterDuration ? timing.buildDuration : timing.rasterDuration;
-      final slow = cost > budget;
-      if (running.isEmpty) {
-        _countBaseline(slow);
-        continue;
-      }
-      for (final entry in running) {
-        entry.value.frames++;
-        if (slow) entry.value.slow++;
-      }
+      _count(live, timing, frameCost(timing) > limit);
     }
-    for (final entry in running) {
-      if (entry.value.frames >= config.minFrames) _judge(entry.key, entry.value);
+    for (final MapEntry(key: target, value: record) in live) {
+      if (record.counted >= config.minFrames) _judge(target, record);
     }
   }
 
-  void _countBaseline(bool slow) {
-    _baseFrames++;
-    if (slow) _baseSlow++;
-    // Halving keeps the baseline about the recent past.
-    if (_baseFrames < 600) return;
-    _baseFrames ~/= 2;
-    _baseSlow ~/= 2;
+  void _count(List<MapEntry<MotionWatchTarget, MotionWatchRecord>> live, FrameTiming timing, bool slow) {
+    final from = timing.timestampInMicroseconds(FramePhase.vsyncStart);
+    final to = timing.timestampInMicroseconds(FramePhase.rasterFinish);
+    final through = [
+      for (final entry in live)
+        if (entry.value.covers(from, to)) entry,
+    ];
+    // One that started or stopped inside the frame may have caused it, so then the frame is nobody's alone.
+    final touched = live.where((entry) => entry.value.touches(from, to)).length;
+    if (touched == 0) return _base.add(slow: slow);
+    for (final MapEntry(key: target, value: record) in through) {
+      record.addFrame(slow: slow, alone: touched == 1);
+      for (final other in through) {
+        if (!identical(other.key, target)) record.partners.add(other.key);
+      }
+    }
+    if (through.isEmpty) return;
+    for (final entry in live) {
+      if (!entry.value.touches(from, to)) entry.value.addWithout(slow: slow);
+    }
   }
 
-  void _judge(MotionWatchTarget target, _Watch watch) {
-    final ratio = watch.slow / watch.frames;
-    final base = _baseFrames == 0 ? 0.0 : _baseSlow / _baseFrames;
-    watch.frames = 0;
-    watch.slow = 0;
-    if (ratio <= config.slowFrameRatio || ratio <= base * config.baselineFactor) return;
-    watch.cuts++;
-    _setCap(target, watch, watch.cap == MotionMode.full ? MotionMode.reduced : MotionMode.still);
-    final wait = config.recoverAfter * math.pow(2, watch.cuts - 1);
+  bool _heavy(int slow, int frames) {
+    if (frames == 0) return false;
+    final ratio = slow / frames;
+    return ratio > config.slowFrameRatio && ratio > _base.ratio * config.baselineFactor;
+  }
+
+  bool _blame(MotionWatchTarget target, MotionWatchRecord record) {
+    // Enough frames to trust one side of the split between alone, together and without it.
+    final enough = math.max(1, config.minFrames ~/ 4);
+    if (record.soloFrames >= enough) return _heavy(record.soloSlow, record.soloFrames);
+    if (!_heavy(record.soloSlow + record.sharedSlow, record.counted)) return false;
+    if (record.withoutFrames >= enough) return !_heavy(record.withoutSlow, record.withoutFrames);
+    return identical(_suspect(target, record), target);
+  }
+
+  // Of animations that always ran together, the heaviest kind is cut first, then the one started last.
+  MotionWatchTarget _suspect(MotionWatchTarget target, MotionWatchRecord record) {
+    var best = target;
+    var bestRecord = record;
+    for (final partner in record.partners) {
+      final other = _watched[partner];
+      if (other == null || other.cap == MotionMode.still) continue;
+      final heavier = partner.kind.index - best.kind.index;
+      if (heavier > 0 || (heavier == 0 && other.lastStart > bestRecord.lastStart)) {
+        best = partner;
+        bestRecord = other;
+      }
+    }
+    return best;
+  }
+
+  void _judge(MotionWatchTarget target, MotionWatchRecord record) {
+    final blamed = _blame(target, record);
+    record.clearCounts();
+    if (!blamed) return;
+    record.cuts++;
+    _setCap(target, record, record.cap == MotionMode.full ? MotionMode.reduced : MotionMode.still);
+    final wait = config.recoverAfter * math.pow(2, record.cuts - 1);
     final capped = wait > config.maxRecoverAfter ? config.maxRecoverAfter : wait;
-    watch.recover?.cancel();
-    watch.recover = Timer(capped, () => _raise(target));
+    record.recover?.cancel();
+    record.recover = Timer(capped, () => _raise(target));
   }
 
   void _raise(MotionWatchTarget target) {
-    final watch = _watched[target];
-    if (watch == null) return;
-    _setCap(target, watch, watch.cap == MotionMode.still ? MotionMode.reduced : MotionMode.full);
-    if (watch.cap != MotionMode.full) watch.recover = Timer(config.recoverAfter, () => _raise(target));
+    final record = _watched[target];
+    if (record == null) return;
+    _setCap(target, record, record.cap == MotionMode.still ? MotionMode.reduced : MotionMode.full);
+    if (record.cap != MotionMode.full) record.recover = Timer(config.recoverAfter, () => _raise(target));
   }
 
-  void _setCap(MotionWatchTarget target, _Watch watch, MotionMode cap) {
-    watch.cap = cap;
+  void _setCap(MotionWatchTarget target, MotionWatchRecord record, MotionMode cap) {
+    record.cap = cap;
     target.capMotion(cap);
     onCap?.call(target, cap);
-  }
-
-  Duration _frameBudget() {
-    final displays = PlatformDispatcher.instance.displays;
-    final rate = displays.isEmpty ? 0.0 : displays.first.refreshRate;
-    final hz = rate > 0 ? rate : config.fallbackRefreshRate;
-    if (hz != _budgetHz) {
-      _budgetHz = hz;
-      _budget = Duration(microseconds: (Duration.microsecondsPerSecond / hz).round());
-    }
-    return _budget;
   }
 }

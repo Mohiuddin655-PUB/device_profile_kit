@@ -45,7 +45,7 @@ void main() {
     expect(big.value, DeviceLoadMode.full);
   });
 
-  test('releasing frees room and the others come back', () {
+  test('releasing frees room and the others come back', () async {
     final call = budget.acquire('call');
     final confetti = budget.acquire('confetti');
     final wallpaper = budget.acquire('wallpaper');
@@ -54,6 +54,9 @@ void main() {
     confetti.addListener(() => told++);
     call.release();
     expect([wallpaper.value, confetti.value], [DeviceLoadMode.full, DeviceLoadMode.full]);
+    // Values are current at once; listeners hear of it once, after the change set.
+    expect(told, 0);
+    await Future<void>.delayed(Duration.zero);
     expect(told, 1);
     expect(budget.report.containsKey('call'), isFalse);
   });

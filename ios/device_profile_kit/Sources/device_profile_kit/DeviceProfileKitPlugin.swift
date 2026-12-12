@@ -14,7 +14,7 @@ public class DeviceProfileKitPlugin: NSObject, FlutterPlugin {
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    // UIKit is read here on main; the disk and network lookups can block briefly, so the rest runs off it.
+    // UIKit is read here on main (cheap); the disk lookup can block briefly, so the rest runs off it.
     switch call.method {
     case DeviceProfileKeys.specsMethod:
       let main = UIKitReader.read()
@@ -23,7 +23,7 @@ public class DeviceProfileKitPlugin: NSObject, FlutterPlugin {
         DispatchQueue.main.async { result(specs) }
       }
     case DeviceProfileKeys.refreshMethod:
-      let main = UIKitReader.battery()
+      let main = UIKitReader.refresh()
       DispatchQueue.global(qos: .utility).async {
         let specs = SpecsReader.refresh(main: main)
         DispatchQueue.main.async { result(specs) }

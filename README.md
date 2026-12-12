@@ -34,12 +34,14 @@ profile.motion;                                 // MotionLevel.full / reduced / 
 profile.allows(DeviceFeature.blur);
 profile.pick(low: 12, mid: 24, high: 48);       // mid falls back to low when left out
 profile.listCacheExtent;                        // ScrollCacheExtent.pixels(...) for lists
-profile.specs;                                  // the raw DeviceSpecs
+profile.specs;                                  // the raw DeviceSpecs (specs.isEmulator too)
 profile.value.live;                             // DeviceLiveState: battery, connection, heat…
 profile.value.toJson();                         // stable keys, for logs and debug screens
 ```
 
-`DeviceProfile.i` is a `ValueListenable<DeviceProfileState>`, so you can listen to it.
+`DeviceProfile.i` is a `ValueListenable<DeviceProfileState>`, so you can listen to it. Listeners hear only
+real changes: free RAM and disk drifting, or the battery moving inside a 5% step, don't wake them.
+`DeviceProfile.i.memoryPressure` is a stream of every memory warning, for clearing your own caches.
 
 ## Signals
 
@@ -214,7 +216,10 @@ Fields left null keep the real value; an overridden tier is exact (live drops do
 
 Every `MotionController` of a watched class (decorative, ambient and heavy by default) is judged on
 its own: if frames turn slow while it runs, and slower than when it doesn't run, only that animation
-is cut back, full to reduced, then to still. It tries one step more after `recoverAfter`, waiting twice
+is cut back, full to reduced, then to still. A frame counts for an animation only if it ran through the
+whole frame. With enough frames where it ran alone, it is judged on those; otherwise it is blamed only if
+frames were slow with it and not without it. Animations that always run together lose the heaviest kind
+first (heavy, ambient, decorative), the latest started on a tie. It tries one step more after `recoverAfter`, waiting twice
 as long each time it is cut again. On only in profile and release builds by default.
 
 ```dart
@@ -284,6 +289,9 @@ DeviceProfile.i.budget.wouldRun('confetti'); // ask before starting
 DeviceProfile.i.budget.report;               // {video_call: full, confetti: skipped}
 ```
 
+`slot.value`, `wouldRun` and `report` are current at once; listeners hear of a change once per frame,
+outside build, layout and paint, so taking a slot while building never rebuilds a sibling mid-frame.
+
 | | low | mid | high |
 |---|---|---|---|
 | Capacity | 40% | 70% | 100% |
@@ -292,7 +300,8 @@ DeviceProfile.i.budget.report;               // {video_call: full, confetti: ski
 
 ### Lists and grids
 
-`DeviceBudgetItem` takes room only while on screen; its priority follows how much of it shows and how near
+`DeviceBudgetItem` takes room only while truly seen: inside every scroll view around it, on the current route
+and not in an offstage subtree (a hidden tab, a covered page); its priority follows how much of it shows and how near
 the middle it is. The latest one picked in a group (a tap, or `acquire` with `latest: true`) always plays
 first, below only priority 100. With `rotate`, members left out take turns, so every item plays for a while.
 
@@ -330,6 +339,9 @@ class MyDelegate extends DeviceProfileDelegate {
 
   @override
   void onError(String code, Object error, StackTrace stack) => recordNonFatal(code, error, stack);
+
+  @override
+  void onMemoryPressure() => myCaches.clear(); // every warning, even after the tier drops are used up
 }
 ```
 
@@ -345,10 +357,13 @@ via `DeviceTierLimits`, plus thermal and storage rules), `JankConfig`, `MotionRu
 Live rules by default: hot drops one tier, critical two; battery saver keeps motion at most
 reduced and stops particles and autoplay; reduce motion or a zero animation scale turns motion
 off; memory pressure drops one tier and steps back up after 5 minutes without it. Jank is
-watched in profile and release builds after a 5 s warm-up, only while the app is in front:
-steady slow frames drop a tier (at most twice, 30 s apart) and 10 smooth windows in a row step
-it back up while drops are left. Free disk, RAM, battery and network are read again on resume
-at most once a minute, or with `DeviceProfile.i.refreshSpecs()`.
+watched in profile and release builds after a 5 s warm-up, only while the app is in front. A
+frame is slow past max(frame budget × `slowFrameFactor`, `minSlowFrame`): 16.7 ms by default, so
+a healthy 90/120 Hz phone is never flagged. Steady slow frames drop a tier (at most `maxDrops`, 2,
+in force at once, 30 s apart) and 10 smooth windows in a row step it back up; a later slump can
+drop again. Free disk, RAM, battery and network are read again on resume
+at most once a minute, or with `DeviceProfile.i.refreshSpecs()`. If the first read fails or is
+slow, it is retried after 2 s, 10 s and 30 s, then on each resume, and the tier is sorted again.
 
 ## Versioning
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'device_enums.dart';
@@ -29,9 +31,10 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   /// The single instance.
   static final DeviceProfile i = DeviceProfile._();
 
-  // Never disposed: the instance lives as long as the app, and listeners
-  // must survive a dispose and a later init.
+  // Neither is ever disposed: the instance lives as long as the app, and
+  // listeners must survive a dispose and a later init.
   final _StateNotifier _state = _StateNotifier();
+  final StreamController<void> _memoryPressure = StreamController<void>.broadcast();
   DeviceProfileEngine? _engine;
   Future<void>? _starting;
   DeviceOverride? _override;
@@ -86,6 +89,7 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
         featureRules: featureRules,
         override: _override,
         onState: _onState,
+        onMemoryPressure: () => _memoryPressure.add(null),
       ),
     );
   }
@@ -136,6 +140,10 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
     _starting = null;
   }
 
+  /// An event on every memory pressure warning from the system, even once the tier has dropped as far as memory
+  /// may drop it, so caches can be cleared each time. `DeviceProfileDelegate.onMemoryPressure` gets the same.
+  Stream<void> get memoryPressure => _memoryPressure.stream;
+
   /// Whether [init] was called and [dispose] has not been since.
   bool get isInitialized => _engine != null;
 
@@ -174,9 +182,19 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   Duration motionDurationFor(MotionClass kind, Duration duration) => _motionRules.durationFor(kind, duration, value);
 }
 
-// Key replacements change answers without changing the snapshot, so listeners need a nudge.
-class _StateNotifier extends ValueNotifier<DeviceProfileState> {
-  _StateNotifier() : super(const DeviceProfileState());
+// Key replacements change answers without changing the snapshot, so listeners need a nudge. An equal snapshot
+// (only drifting specs changed) still replaces the stored one, quietly, so its fresher values stay readable.
+class _StateNotifier extends ChangeNotifier implements ValueListenable<DeviceProfileState> {
+  DeviceProfileState _value = const DeviceProfileState();
+
+  @override
+  DeviceProfileState get value => _value;
+
+  set value(DeviceProfileState next) {
+    final changed = next != _value;
+    _value = next;
+    if (changed) notifyListeners();
+  }
 
   void ping() => notifyListeners();
 }

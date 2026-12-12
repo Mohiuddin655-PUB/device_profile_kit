@@ -36,6 +36,7 @@ class DeviceSpecs {
     this.accessibility = const DeviceAccessibility(),
     this.standbyBucket = 0,
     this.backgroundRestricted = false,
+    this.isEmulator = false,
   });
 
   /// Reads specs from the native map; wrong types fall back to defaults.
@@ -63,6 +64,7 @@ class DeviceSpecs {
     accessibility: DeviceAccessibility.fromMap(map),
     standbyBucket: readInt(map, DeviceProfileKeys.standbyBucket),
     backgroundRestricted: readBool(map, DeviceProfileKeys.backgroundRestricted),
+    isEmulator: readBool(map, DeviceProfileKeys.isEmulator),
   );
 
   /// `android`, `ios`, or empty when unknown.
@@ -136,6 +138,9 @@ class DeviceSpecs {
   /// Background App Refresh off for this app.
   final bool backgroundRestricted;
 
+  /// The app runs on an emulator or simulator, whose speed says little about real phones; the tier ignores it.
+  final bool isEmulator;
+
   /// Whether these specs came from Android.
   bool get isAndroid => platform == DeviceProfileKeys.platformAndroid;
 
@@ -167,6 +172,7 @@ class DeviceSpecs {
     ...accessibility.toJson(),
     DeviceProfileKeys.standbyBucket: standbyBucket,
     DeviceProfileKeys.backgroundRestricted: backgroundRestricted,
+    DeviceProfileKeys.isEmulator: isEmulator,
   };
 
   /// These specs with [fresh] native values laid over them; null when nothing changed.

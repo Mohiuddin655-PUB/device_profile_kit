@@ -1,3 +1,28 @@
+## 1.2.0
+
+* Tier: a failed or slow first read is retried after 2 s, 10 s and 30 s, then on each resume; any read that
+  changes a tier input sorts the device again (the delegate's forced tier still wins).
+* Resume refreshes no longer wake listeners for drifting values (free RAM and disk, battery inside a 5% step);
+  thermal, power saving, motion, accessibility, network and display read on resume reach the live state.
+* `DeviceSpecs.isEmulator` (Android and iOS); it does not affect the tier.
+* `DeviceProfile.i.memoryPressure` and `DeviceProfileDelegate.onMemoryPressure()` hear every warning, even
+  after the memory drops are used up. Android sends pressure only while the app is in front.
+* Jank: a frame is slow past max(frame budget × `slowFrameFactor`, `minSlowFrame`), 16.7 ms by default, so a
+  healthy 90/120 Hz phone is not flagged. `JankConfig.maxDrops` now caps the drops in force at once, so a later
+  slump can drop again after recovery.
+* Watchdog: a frame counts for an animation only if it ran through the whole frame; an animation is judged on
+  frames where it ran alone when it has enough, otherwise blamed only if frames were slower with it. Animations
+  that always run together cut the heaviest kind first.
+* `attachMotion` no longer keeps a controller alive; a disposed controller detaches itself and asserts in debug.
+* Budget: listeners hear of changes once per frame, outside build, layout and paint; values stay current at
+  once. `DeviceLoad` compares by value, so an inline load keeps its room across rebuilds. A shorter `rotate`
+  added later turns sooner.
+* `DeviceBudgetItem` counts as seen only inside every scroll view around it, on the current route and not in
+  an offstage subtree.
+* iOS: battery monitoring and the network monitor are shared with other engines and plugins, and turned off
+  only by whoever turned them on.
+* Flutter 3.44 or newer.
+
 ## 1.1.0
 
 * `Duration.motion(kind)` and `Curve.motion(kind, calm:)`: implicit animations sized by the profile; springy

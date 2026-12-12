@@ -14,7 +14,12 @@ MotionWatchdog get dog => MotionWatchdog.i;
 void cut(FakeAnimation target) => dog.addTimingsForTest(frames(60, slowShare: 1));
 
 void main() {
-  setUp(() => dog.config = const MotionWatchdogConfig(enabled: true, recoverAfter: minute, maxRecoverAfter: Duration(minutes: 3)));
+  // Test frames are stamped from 0, so runs are too.
+  setUp(() {
+    dog
+      ..config = const MotionWatchdogConfig(enabled: true, recoverAfter: minute, maxRecoverAfter: Duration(minutes: 3))
+      ..clock = () => 0;
+  });
   tearDown(dog.resetForTest);
 
   testWidgets('a cut animation tries again after recoverAfter', (tester) async {

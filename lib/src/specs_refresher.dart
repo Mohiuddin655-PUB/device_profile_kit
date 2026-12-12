@@ -10,7 +10,7 @@ import 'device_profile_channel.dart';
 /// again on resume, at most once per [every], or whenever [now] is called.
 class SpecsRefresher {
   /// Creates a refresher; call [start] to follow resumes.
-  SpecsRefresher({required this.channel, required this.timeout, required this.every, required this.onSpecs, required this.onError});
+  SpecsRefresher({required this.channel, required this.timeout, required this.every, required this.onSpecs, required this.onError, this.before});
 
   /// Native channels.
   final DeviceProfileChannel channel;
@@ -26,6 +26,9 @@ class SpecsRefresher {
 
   /// Receives failures with their error code.
   final void Function(String code, Object error, StackTrace stack) onError;
+
+  /// Runs before each refresh, such as trying the full specs again while they are missing.
+  final Future<void> Function()? before;
 
   final Stopwatch _sinceLast = Stopwatch();
   AppLifecycleListener? _lifecycle;
@@ -55,6 +58,7 @@ class SpecsRefresher {
     _sinceLast
       ..reset()
       ..start();
+    await before?.call();
     try {
       onSpecs(await channel.refresh().timeout(timeout));
     } on MissingPluginException {

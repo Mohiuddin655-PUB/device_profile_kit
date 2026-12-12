@@ -38,6 +38,7 @@ enum DeviceProfileKeys {
   static let fontScale = "fontScale"
   static let backgroundRestricted = "backgroundRestricted"
   static let memoryPressure = "memoryPressure"
+  static let isEmulator = "isEmulator"
 
   static let signalType = "type"
   static let signalValue = "value"
@@ -49,4 +50,6 @@ enum DeviceProfileKeys {
   static let networkCellular = "cellular"
   static let networkEthernet = "ethernet"
   static let networkOther = "other"
+  // Not a Dart enum value on purpose: Dart reads any unlisted type as unknown.
+  static let networkUnknown = "unknown"
 }

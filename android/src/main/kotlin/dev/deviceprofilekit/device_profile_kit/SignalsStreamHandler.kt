@@ -18,7 +18,7 @@ internal class SignalsStreamHandler(context: Context, state: SystemState) : Even
     private val core: List<SignalWatcher> = listOf(
         PowerSaveWatcher(context, state),
         AnimationScaleWatcher(context, state, mainHandler),
-        MemoryWatcher(context),
+        MemoryWatcher(context, mainHandler),
         ThermalWatcher(context),
     )
 

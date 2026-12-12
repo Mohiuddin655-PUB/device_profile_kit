@@ -23,29 +23,34 @@ internal class SpecsReader(private val context: Context, private val state: Syst
         specs[DeviceProfileKeys.IS_64_BIT] = Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()
         specs[DeviceProfileKeys.CPU_MAX_FREQ_MHZ] = cpuMaxFreqMhz()
         specs[DeviceProfileKeys.MEDIA_PERFORMANCE_CLASS] = mediaPerformanceClass()
-        putMemory(specs)
-        putDisk(specs)
-        val scale = state.animationScale()
-        specs[DeviceProfileKeys.POWER_SAVE] = state.powerSave()
-        specs[DeviceProfileKeys.THERMAL] = state.thermal()
-        specs[DeviceProfileKeys.ANIMATION_SCALE] = scale
-        specs[DeviceProfileKeys.REDUCE_MOTION] = scale == 0.0
-        battery.put(specs)
-        network.put(specs)
-        display.put(specs)
-        accessibility.put(specs)
+        specs[DeviceProfileKeys.IS_EMULATOR] = EmulatorCheck.isEmulator()
         standby.put(specs)
+        putDrifting(specs)
         return specs
     }
 
-    // Only what drifts while the app runs, so a resume costs a few cheap reads.
+    // Only what can change while the app runs, so a resume costs a few cheap reads. Display is
+    // here because a foldable changes size and rate when it opens.
     fun refresh(): Map<String, Any> {
         val specs = HashMap<String, Any>()
+        putDrifting(specs)
+        return specs
+    }
+
+    private fun putDrifting(specs: HashMap<String, Any>) {
         putMemory(specs)
         putDisk(specs)
-        battery.put(specs)
-        network.put(specs)
-        return specs
+        runCatching {
+            val scale = state.animationScale()
+            specs[DeviceProfileKeys.ANIMATION_SCALE] = scale
+            specs[DeviceProfileKeys.REDUCE_MOTION] = scale == 0.0
+        }
+        runCatching { specs[DeviceProfileKeys.POWER_SAVE] = state.powerSave() }
+        runCatching { specs[DeviceProfileKeys.THERMAL] = state.thermal() }
+        runCatching { battery.put(specs) }
+        runCatching { network.put(specs) }
+        runCatching { display.put(specs) }
+        runCatching { accessibility.put(specs) }
     }
 
     private fun putMemory(specs: HashMap<String, Any>) {
