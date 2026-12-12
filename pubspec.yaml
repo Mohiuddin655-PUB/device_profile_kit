@@ -1,6 +1,6 @@
 name: device_profile_kit
 description: "Sizes animations, effects, media and caches to each phone: a native low, mid or high tier that follows heat, battery, memory and jank on Android and iOS."
-version: 1.0.0
+version: 1.1.0
 homepage: https://github.com/Mohiuddin655-PUB/device_profile_kit
 repository: https://github.com/Mohiuddin655-PUB/device_profile_kit
 issue_tracker: https://github.com/Mohiuddin655-PUB/device_profile_kit/issues

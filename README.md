@@ -228,6 +228,24 @@ MotionWatchdog.i.report; // {'reward_confetti': 'reduced'}
 
 `DeviceProfileDelegate.onMotionCapped(label, kind, cap)` tells the app, for logs and crash keys.
 
+### Implicit animations and existing controllers
+
+```dart
+AnimatedContainer(
+  duration: AppDurations.medium.motion(MotionClass.essential), // zero while still, half while reduced
+  curve: Curves.elasticOut.motion(MotionClass.essential),      // calm curve while reduced
+);
+
+// An AnimationController you already have, without rewriting it as a MotionController.
+final attachment = controller.attachMotion(MotionClass.ambient, onResume: () => controller.repeat());
+attachment.detach(); // before controller.dispose()
+```
+
+Curves cost nothing to draw; only springy ones (elastic, bounce, back) are swapped for a calm one while
+reduced, because squeezed into a shorter run they look like a jolt. An attached controller gets sized
+durations, rests on its still frame and is watched by the watchdog; its frames are not capped at 30 fps
+like a `MotionController`'s.
+
 ## Load budget (percent)
 
 You don't need to know what is normal on each phone. Give each heavy feature its **share**, the percent

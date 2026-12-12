@@ -1,3 +1,10 @@
+## 1.1.0
+
+* `Duration.motion(kind)` and `Curve.motion(kind, calm:)`: implicit animations sized by the profile; springy
+  curves are calmed while reduced (`Curve.isSpringy`).
+* `AnimationController.attachMotion(kind, onResume:, stillValue:, watch:)`: an existing controller follows the
+  profile and the watchdog without becoming a `MotionController`; `detach()` restores it.
+
 ## 1.0.0
 
 * The public API is stable from here on: a change that breaks it raises the major version (semantic versioning).
