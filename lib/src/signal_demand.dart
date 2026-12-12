@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import '../error_codes/device_profile_errors.dart';
 import 'device_enums.dart';
@@ -29,9 +30,17 @@ class SignalDemand {
   /// Runs once something first uses the network quality, so the engine works it out from then on.
   void Function()? onQuality;
 
-  // What the native side runs now; null when unknown, such as after a restart.
+  // What the native side runs now; null when unknown, such as after a restart or a failed send.
   Set<DeviceSignalGroup>? _sent;
   bool _scheduled = false;
+  // A failed send is tried again on its own, or a group could stay off all session: nothing else resends
+  // until the wanted set changes, and auto demand never changes it again once a group is in.
+  Timer? _retry;
+  int _failures = 0;
+  AppLifecycleListener? _lifecycle;
+
+  /// Waits before each new try of a failed send; after the last, only a resume tries again.
+  static const List<Duration> retryDelays = [Duration(seconds: 2), Duration(seconds: 10), Duration(seconds: 30)];
 
   /// The groups wanted now, from both kinds of demand.
   Set<DeviceSignalGroup> get wanted => {..._auto, ..._explicit};
@@ -83,6 +92,11 @@ class SignalDemand {
     _channel = null;
     _onError = null;
     _sent = null;
+    _retry?.cancel();
+    _retry = null;
+    _failures = 0;
+    _lifecycle?.dispose();
+    _lifecycle = null;
   }
 
   // Many reads land in one build; one message per microtask is enough.
@@ -100,17 +114,30 @@ class SignalDemand {
     final sent = _sent;
     if (sent != null && setEquals(sent, next)) return;
     _sent = next;
-    unawaited(channel.watchGroups(next).catchError(_failed));
+    unawaited(channel.watchGroups(next).then<void>((_) => _failures = 0, onError: _failed));
   }
 
   void _failed(Object error, StackTrace stack) {
-    // Unknown again, so the next change sends the full set.
+    // Unknown again, so the next send carries the full set.
     _sent = null;
+    // No native side at all: trying again can't help.
     if (error is MissingPluginException) return;
+    _retryLater();
     try {
       _onError?.call(DeviceProfileErrors.watchFailed, error, stack);
     } on Object {
       // The delegate's error hook failing must not take the kit down with it.
     }
+  }
+
+  void _retryLater() {
+    // A send that failed after detach has nothing to resend to.
+    if (_channel == null) return;
+    _lifecycle ??= AppLifecycleListener(onResume: _schedule);
+    if (_failures >= retryDelays.length || _retry != null) return;
+    _retry = Timer(retryDelays[_failures++], () {
+      _retry = null;
+      _schedule();
+    });
   }
 }

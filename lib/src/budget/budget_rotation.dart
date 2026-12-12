@@ -4,10 +4,11 @@ part of 'device_budget.dart';
 void _rotate(List<DeviceBudgetSlot> slots, Map<String, DeviceBudgetSlot> turns, int now) {
   final waiting = <String, DeviceBudgetSlot>{};
   for (final slot in slots) {
-    final group = slot.load.group;
-    if (group == null || slot.load.rotate == null || slot._mode != DeviceLoadMode.skipped) continue;
-    final next = waiting[group];
-    if (next == null || slot._lastTurn < next._lastTurn) waiting[group] = slot;
+    if (slot.load.rotate == null || slot._mode != DeviceLoadMode.skipped) continue;
+    for (final group in slot.load.allGroups) {
+      final next = waiting[group];
+      if (next == null || slot._lastTurn < next._lastTurn) waiting[group] = slot;
+    }
   }
   turns.removeWhere((group, _) => !waiting.containsKey(group));
   waiting.forEach((group, slot) {

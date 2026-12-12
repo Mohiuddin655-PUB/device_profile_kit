@@ -19,6 +19,9 @@ class MotionWatchRecord {
   /// Lifts one step of the cut when it fires.
   Timer? recover;
 
+  /// The wait [recover] was set for, so it can start over when the animation is watched again.
+  Duration recoverWait = Duration.zero;
+
   /// When the latest run started; breaks ties between animations that always run together.
   int lastStart = 0;
 

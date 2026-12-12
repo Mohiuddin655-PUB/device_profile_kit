@@ -33,8 +33,14 @@ enum MotionLevel {
 
 /// Heavy UI that a profile can switch off.
 enum DeviceFeature {
-  /// Backdrop and image blur.
+  /// Backdrop and image blur, off on the low tier. A cheap static blur (a pre-blurred asset, a glow drawn
+  /// once) needs no gate. Size a sigma with `DeviceProfile.i.blurSigma`.
   blur,
+
+  /// Backdrop blur (`BackdropFilter`) on its own switch, which blurs whatever is behind it again on every frame
+  /// it changes. Follows [blur] by default; a feature rule or `DeviceTierLimits.backdropBlur` can turn it off
+  /// alone, and a feature rule turning [blur] off turns it off too.
+  backdropBlur,
 
   /// Fragment shaders.
   shaders,
@@ -73,7 +79,7 @@ enum DeviceThermal {
 
 /// Why the profile was computed again.
 enum DeviceProfileReason {
-  /// The first profile after `init`.
+  /// The first profile after `init`, or the one after a later `init` applied its settings.
   initial,
 
   /// The delegate's forced tier changed.

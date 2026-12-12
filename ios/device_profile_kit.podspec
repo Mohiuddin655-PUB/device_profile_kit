@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'device_profile_kit'
-  s.version          = '1.3.0'
+  s.version          = '1.4.0'
   s.summary          = 'Device capability tiers and live conditions for smooth Flutter apps.'
   s.description      = <<-DESC
 Reads the device's capability, sorts it into a tier and watches thermal state, low power mode,

@@ -29,7 +29,11 @@ internal class NetworkWatcher(private val context: Context) : SignalWatcher {
             }
 
             // Offline costs nothing per byte; without this the last network's metered value stays.
+            // Some vendors send onLost for a network that is no longer the default (a switch from
+            // Wi-Fi to cellular), so it only counts while no other network has taken over.
             override fun onLost(network: Network) {
+                val current = runCatching { manager.activeNetwork }.getOrNull()
+                if (current != null && current != network) return
                 send(DeviceProfileKeys.NETWORK_TYPE, DeviceProfileKeys.NETWORK_NONE)
                 send(DeviceProfileKeys.METERED, false)
                 send(DeviceProfileKeys.LINK_DOWN_KBPS, 0)

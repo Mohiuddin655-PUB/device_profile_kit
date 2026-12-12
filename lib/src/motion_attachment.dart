@@ -1,18 +1,31 @@
 import 'package:flutter/animation.dart';
+import 'package:flutter/foundation.dart';
 
 import 'device_profile.dart';
 import 'motion_rules.dart';
+import 'motion_view.dart';
 import 'motion_watchdog.dart';
+
+// Its view is part of its API, so it comes with it.
+export 'motion_view.dart';
+
+part 'motion_attachment_link.dart';
+
+// The marker AnimationController's description carries once it is disposed.
+const String _disposedMarker = '; DISPOSED';
 
 /// Lets an existing [AnimationController] follow `DeviceProfile.i` for a [MotionClass], without
 /// turning it into a `MotionController`: its duration is sized for the mode, it rests on [stillValue] while
 /// still, and [onResume] starts it again when the mode allows (a controller can't tell a `repeat` from a
 /// `forward`, so the app says how). Call [detach] before disposing the controller.
 ///
+/// A plain controller can't cap its own repaints; hand [view] instead of the controller to a Lottie-like widget so
+/// it repaints at most [MotionRules.reducedFps] times a second while reduced.
+///
 /// A forgotten [detach] doesn't leak: the profile and the watchdog only hold it weakly, and once its controller
 /// is disposed it lets go at the next profile change (asserting in debug builds, as that is a bug).
 class MotionAttachment implements MotionWatchTarget {
-  MotionAttachment._(this.controller, this.kind, this.onResume, this._stillValue, String? label, bool watch)
+  MotionAttachment._(this.controller, this.kind, this.onResume, this._stillValue, String? label, bool watch, this.repeats)
     : _duration = controller.duration,
       _reverseDuration = controller.reverseDuration,
       watchLabel = label ?? controller.debugLabel ?? kind.name {
@@ -39,6 +52,9 @@ class MotionAttachment implements MotionWatchTarget {
   /// Starts the controller again once it may move, such as `() => controller.repeat()`.
   final VoidCallback? onResume;
 
+  /// Whether the controller runs with `repeat`; a reduced loop keeps its period and repaints less often instead.
+  final bool repeats;
+
   @override
   final String watchLabel;
 
@@ -46,6 +62,10 @@ class MotionAttachment implements MotionWatchTarget {
   final Duration? _duration;
   final Duration? _reverseDuration;
   late final _Link _link;
+
+  /// The controller as an animation that repaints at most [MotionRules.reducedFps] times a second while reduced.
+  late final MotionView view = MotionView(controller, () => MotionRules.capsFrames(kind, mode, loops: repeats));
+  final ValueNotifier<MotionMode> _modeNote = ValueNotifier(MotionMode.full);
   MotionMode _cap = MotionMode.full;
   MotionMode? _mode;
   bool _wasRunning = false;
@@ -54,8 +74,11 @@ class MotionAttachment implements MotionWatchTarget {
   /// The value it rests on while still; the controller's end by default.
   double get stillValue => _stillValue ?? controller.upperBound;
 
-  /// How the animation runs right now.
+  /// How the animation runs right now: the device's mode for [kind], lowered by the watchdog.
   MotionMode get mode => _mode ?? MotionMode.full;
+
+  /// [mode] to listen to, so a widget hears when the watchdog cuts this animation, not only device changes.
+  ValueListenable<MotionMode> get modeListenable => _modeNote;
 
   /// Whether [detach] ran, by hand or because the controller was found disposed.
   bool get isDetached => _detached;
@@ -69,8 +92,15 @@ class MotionAttachment implements MotionWatchTarget {
     _apply();
   }
 
-  // AnimationController has no public disposed flag; its description is the only safe way to ask.
-  bool get _controllerDisposed => controller.toStringDetails().contains('; DISPOSED');
+  // AnimationController has no public disposed flag; its description is the only safe way to ask. Debug builds end
+  // it with the debug label, which may hold any text, so only what comes before the label is read.
+  bool get _controllerDisposed {
+    var details = controller.toStringDetails();
+    final label = controller.debugLabel;
+    final suffix = '; for $label';
+    if (label != null && details.endsWith(suffix)) details = details.substring(0, details.length - suffix.length);
+    return details.endsWith(_disposedMarker);
+  }
 
   void _apply() {
     if (_detached) return;
@@ -79,16 +109,16 @@ class MotionAttachment implements MotionWatchTarget {
       assert(false, 'MotionAttachment "$watchLabel": its AnimationController was disposed without detach(). Call detach() first.');
       return;
     }
-    final allowed = DeviceProfile.i.motionFor(kind);
-    final mode = allowed.index < _cap.index ? allowed : _cap;
+    final mode = DeviceProfile.i.motionFor(kind).atMost(_cap);
     if (mode == _mode) return;
     final before = _mode;
-    _mode = mode;
+    _mode = _modeNote.value = mode;
+    // Never zero, even while still: a repeat on a zero duration asserts, and throws in release builds.
     final rules = DeviceProfile.i.motionRules;
     final duration = _duration;
-    if (duration != null) controller.duration = rules.durationForMode(kind, mode, duration);
+    if (duration != null) controller.duration = rules.controllerDurationForMode(kind, mode, duration, loops: repeats);
     final reverse = _reverseDuration;
-    if (reverse != null) controller.reverseDuration = rules.durationForMode(kind, mode, reverse);
+    if (reverse != null) controller.reverseDuration = rules.controllerDurationForMode(kind, mode, reverse, loops: repeats);
     if (mode == MotionMode.still) {
       _wasRunning = _wasRunning || controller.isAnimating;
       _rest();
@@ -107,8 +137,13 @@ class MotionAttachment implements MotionWatchTarget {
     _rest();
   }
 
-  // A run that completes or is dismissed ends here; a bare stop() is caught when frame timings arrive.
+  // A run that completes or is dismissed ends here; a bare stop() is caught when frame timings arrive. A forward or
+  // repeat started while still settles here before its first frame.
   void _onStatus(AnimationStatus status) {
+    if (_mode == MotionMode.still && controller.isAnimating) {
+      _wasRunning = true;
+      _rest();
+    }
     if (!status.isAnimating) MotionWatchdog.i.markRunning(_link, running: false);
   }
 
@@ -124,6 +159,7 @@ class MotionAttachment implements MotionWatchTarget {
     _detached = true;
     _finalizer.detach(_link);
     _link.cut();
+    _modeNote.dispose();
     if (_controllerDisposed) return;
     controller
       ..removeListener(_holdStill)
@@ -131,40 +167,4 @@ class MotionAttachment implements MotionWatchTarget {
       ..duration = _duration
       ..reverseDuration = _reverseDuration;
   }
-}
-
-// What the profile and the watchdog hold instead of the attachment, so they never keep it, or its controller, alive.
-class _Link implements MotionWatchTarget {
-  _Link(MotionAttachment attachment) : _attachment = WeakReference(attachment), kind = attachment.kind, watchLabel = attachment.watchLabel;
-
-  final WeakReference<MotionAttachment> _attachment;
-
-  @override
-  final MotionClass kind;
-
-  @override
-  final String watchLabel;
-
-  @override
-  bool get isAnimating => _attachment.target?.isAnimating ?? false;
-
-  @override
-  void capMotion(MotionMode cap) => _attachment.target?.capMotion(cap);
-
-  void onProfile() {
-    final attachment = _attachment.target;
-    attachment == null ? cut() : attachment._apply();
-  }
-
-  void cut() {
-    DeviceProfile.i.removeListener(onProfile);
-    MotionWatchdog.i.unwatch(this);
-  }
-}
-
-/// Attaches an existing controller to the device profile.
-extension MotionAttach on AnimationController {
-  /// Follows `DeviceProfile.i` for [kind]; see [MotionAttachment]. Watched by the watchdog unless [watch] is false.
-  MotionAttachment attachMotion(MotionClass kind, {VoidCallback? onResume, double? stillValue, String? label, bool watch = true}) =>
-      MotionAttachment._(this, kind, onResume, stillValue, label, watch);
 }

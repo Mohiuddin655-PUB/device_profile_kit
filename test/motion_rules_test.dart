@@ -12,7 +12,7 @@ const Map<MotionLevel, Map<DeviceTier, List<MotionMode>>> expected = {
     DeviceTier.mid: [full, full, full, reduced, reduced],
     DeviceTier.high: [full, full, full, full, full],
   },
-  // Battery saver or heat: looks-only motion stops, heavy motion is cut back one step.
+  // Battery saver: looks-only motion stops, heavy motion is cut back one step. Heat only lowers the tier.
   MotionLevel.reduced: {
     DeviceTier.low: [reduced, full, still, still, still],
     DeviceTier.mid: [full, full, still, still, reduced],

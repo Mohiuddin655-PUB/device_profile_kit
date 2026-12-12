@@ -8,6 +8,7 @@ class DeviceTierLimits {
   const DeviceTierLimits({
     required this.motion,
     required this.blur,
+    this.backdropBlur,
     required this.shaders,
     required this.particles,
     required this.autoplayVideo,
@@ -63,8 +64,11 @@ class DeviceTierLimits {
   /// Motion level.
   final MotionLevel motion;
 
-  /// Whether blur is allowed.
+  /// Whether blur is allowed: backdrop and image blur, as in 1.3.0.
   final bool blur;
+
+  /// Whether backdrop blur is allowed; null (every default) follows [blur], so it only differs when set here.
+  final bool? backdropBlur;
 
   /// Whether shaders are allowed.
   final bool shaders;

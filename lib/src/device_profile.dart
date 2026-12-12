@@ -23,6 +23,8 @@ import 'rules/device_resolver.dart';
 import 'rules/device_rule.dart';
 import 'signal_demand.dart';
 
+part 'device_profile_presets.dart';
+
 /// The app's one entry point: `DeviceProfile.i`.
 ///
 /// Until [init] finishes it holds a mid-tier snapshot, so reads are always safe.
@@ -42,11 +44,15 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   DeviceOverride? _override;
   MotionRules _motionRules = const MotionRules();
   MediaPreset _media = const MediaPreset();
+  // Latched from the first snapshot after each init, so it never moves with live conditions.
+  MediaBudget? _sessionMedia;
   NetworkPreset _network = const NetworkPreset();
   final Map<String, DeviceResolver<Object?>> _keys = {};
 
-  /// Reads the device and starts watching it. Calls after the first return
-  /// the same future until [dispose]. Needs the Flutter binding initialised.
+  /// Reads the device and starts watching it. Needs the Flutter binding initialised.
+  ///
+  /// A later call before [dispose] applies every argument it gives (keys are added to the earlier ones),
+  /// keeps the live drops, tells listeners once and returns the first call's future.
   ///
   /// [featureRules] replace the default flag of each feature they name;
   /// [keys] replace `DeviceKey` defaults by name; [memoryRecovery] is how long
@@ -77,9 +83,29 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
       ..config = motionWatchdog
       ..onCap = (target, cap) => delegate.onMotionCapped(target.watchLabel, target.kind, cap);
     _media = media;
+    _sessionMedia = null;
     _network = network;
     _keys.addAll(keys);
-    return _starting ??= _start(
+    final running = _engine;
+    if (running != null) {
+      final before = _state.value;
+      running.reconfigure(
+        delegate: delegate,
+        rules: rules,
+        policy: policy,
+        jank: jank,
+        specsTimeout: specsTimeout,
+        maxMemoryDrops: maxMemoryDrops,
+        memoryRecovery: memoryRecovery,
+        refreshEvery: refreshEvery,
+        featureRules: featureRules,
+        networkQuality: networkQuality,
+      );
+      // Presets, keys and motion rules change answers without changing the snapshot; listeners hear once either way.
+      if (_state.value == before) _state.ping();
+      return _starting!;
+    }
+    return _starting = _start(
       DeviceProfileEngine(
         delegate: delegate,
         rules: rules,
@@ -102,11 +128,15 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
     _engine = engine;
     SignalDemand.i.onQuality = engine.requality;
     // Native keeps the wanted groups across listens, so the order against the stream doesn't matter.
-    if (DeviceProfileChannel.isSupported) SignalDemand.i.attach(engine.channel, engine.delegate.onError);
+    // Through the engine, so a delegate a later init gives gets the errors too.
+    if (DeviceProfileChannel.isSupported) SignalDemand.i.attach(engine.channel, (code, error, stack) => engine.delegate.onError(code, error, stack));
     return engine.start();
   }
 
-  void _onState(DeviceProfileState state) => _state.value = state;
+  void _onState(DeviceProfileState state) {
+    _sessionMedia ??= _media.forTier(state.baseTier);
+    _state.value = state;
+  }
 
   /// Asks the delegate for its forced tier again, such as after remote config loads.
   void refreshForcedTier() => _engine?.refreshForcedTier();
@@ -114,19 +144,6 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
   /// Reads the specs that drift (free disk, available RAM, battery, network)
   /// again now; resumes do it by themselves at most once per `refreshEvery`.
   Future<void> refreshSpecs() => _engine?.refreshSpecs() ?? Future<void>.value();
-
-  /// Adds one request the app's own HTTP or database wrapper timed: [latency] until the answer, and for a
-  /// download its [bytes] and the [transfer] time they took. Starts the network quality.
-  void reportNetworkSample({required Duration latency, int? bytes, Duration? transfer}) {
-    SignalDemand.i.autoQuality();
-    _engine?.reportNetworkSample(latency: latency, bytes: bytes, transfer: transfer);
-  }
-
-  /// Adds a request that failed or timed out without an answer; it counts as endlessly slow.
-  void reportNetworkFailure() {
-    SignalDemand.i.autoQuality();
-    _engine?.reportNetworkFailure();
-  }
 
   /// The test override in use, if any; set it with `override` and `clearOverride`.
   DeviceOverride? get currentOverride => _override;
@@ -158,6 +175,7 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
     _engine?.dispose();
     _engine = null;
     _starting = null;
+    _sessionMedia = null;
   }
 
   /// An event on every memory pressure warning from the system, even once the tier has dropped as far as memory
@@ -176,19 +194,4 @@ class DeviceProfile implements ValueListenable<DeviceProfileState> {
 
   @override
   void removeListener(VoidCallback listener) => _state.removeListener(listener);
-
-  /// Media sizes for now, from the [MediaPreset] given to [init].
-  MediaBudget get media => _media.resolve(value);
-
-  /// Network sizes for now, from the [NetworkPreset] given to [init].
-  NetworkBudget get network => _network.resolve(value);
-
-  /// The rules that give each [MotionClass] its [MotionMode].
-  MotionRules get motionRules => _motionRules;
-
-  /// How an animation of [kind] runs right now.
-  MotionMode motionFor(MotionClass kind) => _motionRules.modeFor(kind, value);
-
-  /// [duration] for an animation of [kind]: zero when still, shorter when a reduced essential or feedback one.
-  Duration motionDurationFor(MotionClass kind, Duration duration) => _motionRules.durationFor(kind, duration, value);
 }

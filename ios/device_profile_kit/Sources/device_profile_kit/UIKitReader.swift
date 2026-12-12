@@ -19,6 +19,8 @@ enum UIKitReader {
 
   // The level is -1 until monitoring is on (and always on the simulator). The shared count puts it
   // back as it was, so a one-off read doesn't leave it on, nor turn off another user's monitoring.
+  // Floored to the 5% step like Dart's batteryStep, so a "below 15%" check fires at 14%, not 12.5%;
+  // the small nudge keeps a Float such as 0.35 (0.3499…) on its own step.
   static func battery() -> [String: Any] {
     let device = UIDevice.current
     BatteryMonitoring.acquire()
@@ -26,7 +28,7 @@ enum UIKitReader {
     let state = device.batteryState
     BatteryMonitoring.release()
     return [
-      DeviceProfileKeys.batteryLevel: level < 0 ? -1.0 : (Double(level) * 20).rounded() / 20,
+      DeviceProfileKeys.batteryLevel: level < 0 ? -1.0 : (Double(level) * 20 + 1e-4).rounded(.down) / 20,
       DeviceProfileKeys.charging: state == .charging || state == .full,
     ]
   }

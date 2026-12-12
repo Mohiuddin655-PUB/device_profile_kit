@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import 'budget_seen.dart';
 import 'device_budget.dart';
 import 'device_load.dart';
 
@@ -10,6 +11,10 @@ import 'device_load.dart';
 /// truly seen: inside every scroll view around it, on the current route, and not in a muted (offstage)
 /// subtree. Its priority follows how much of it shows and how near the middle it is, so the best placed
 /// items run first; [builder]'s `pick` makes it the latest of its group, such as on a tap.
+///
+/// It measures again after a scroll, and after a layout change that moves it without one (an item inserted
+/// above, a header that grows, the keyboard, the end of a route transition); layout changes are heard through
+/// the nearest `ScrollNotificationObserver`, which every `Scaffold` has.
 class DeviceBudgetItem extends StatefulWidget {
   /// Creates an item.
   const DeviceBudgetItem({
@@ -44,25 +49,24 @@ class DeviceBudgetItem extends StatefulWidget {
   State<DeviceBudgetItem> createState() => _DeviceBudgetItemState();
 }
 
-class _DeviceBudgetItemState extends State<DeviceBudgetItem> {
+class _DeviceBudgetItemState extends State<DeviceBudgetItem> with LayoutWakeups<DeviceBudgetItem> {
   DeviceBudgetSlot? _slot;
   List<ScrollableState> _scrollables = const [];
   // Kept apart from _scrollables: a scroll view given a new controller has already swapped its position.
   List<ScrollPosition> _positions = const [];
   Size _screen = Size.zero;
-  // Under a pushed route, or in a route being popped, nothing of it is seen even though it still lays out.
-  bool _current = true;
-  // Offstage and muted subtrees (a covered route kept alive, a hidden tab) turn tickers off.
-  bool _ticking = true;
+  // Under a pushed route, in a route being popped or in a muted subtree, nothing of it is seen even though it
+  // still lays out.
+  bool _seen = true;
   bool _queued = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _current = ModalRoute.isCurrentOf(context) ?? true;
-    _ticking = TickerMode.valuesOf(context).enabled;
+    _seen = budgetSeen(context);
     _screen = MediaQuery.sizeOf(context);
     _listen(_enclosing());
+    followLayout();
     _queue();
   }
 
@@ -102,6 +106,9 @@ class _DeviceBudgetItemState extends State<DeviceBudgetItem> {
     _positions = [for (final s in scrollables) s.position..addListener(_queue)];
   }
 
+  @override
+  void onLayoutMoved() => _queue();
+
   // One measure per frame, however many scroll events it brings.
   void _queue() {
     if (_queued) return;
@@ -118,7 +125,7 @@ class _DeviceBudgetItemState extends State<DeviceBudgetItem> {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
-    final visible = _current && _ticking ? _visible(rect) : 0.0;
+    final visible = _seen ? _visible(rect) : 0.0;
     if (visible < widget.minVisible || visible == 0) {
       _drop();
       return;

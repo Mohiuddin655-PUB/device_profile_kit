@@ -75,6 +75,7 @@ class DeviceProfilePolicy {
       tier: tier,
       motion: motion,
       blur: budget.blur,
+      backdropBlur: budget.backdropBlur ?? budget.blur,
       shaders: budget.shaders,
       particles: budget.particles && !now.powerSave,
       autoplayVideo: budget.autoplayVideo && !now.powerSave,
@@ -88,7 +89,10 @@ class DeviceProfilePolicy {
       live: now,
     );
     if (featureRules.isEmpty) return state;
-    return state.withFeatures({for (final entry in featureRules.entries) entry.key: entry.value.resolve(state)});
+    final flags = {for (final entry in featureRules.entries) entry.key: entry.value.resolve(state)};
+    // Before the split, a rule on blur covered backdrop blur too; it still turns it off unless backdrop has its own.
+    if (flags[DeviceFeature.blur] == false && !featureRules.containsKey(DeviceFeature.backdropBlur)) flags[DeviceFeature.backdropBlur] = false;
+    return state.withFeatures(flags);
   }
 
   int _thermalSteps(DeviceThermal thermal) => switch (thermal) {

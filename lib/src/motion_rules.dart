@@ -86,7 +86,8 @@ class MotionRules {
     };
     final mode = table[kind] ?? MotionMode.full;
     if (state.motion == MotionLevel.full) return mode;
-    // Battery saver or a hot phone: looks-only motion stops, costly motion is cut back.
+    // Reduced motion (battery saver, or the low tier's limits): looks-only motion stops, costly motion is cut back.
+    // Heat doesn't come through here: it only drops the tier, and the table above follows the tier.
     return switch (kind) {
       MotionClass.decorative || MotionClass.ambient => MotionMode.still,
       MotionClass.heavy => mode == MotionMode.full ? MotionMode.reduced : mode,
@@ -97,13 +98,33 @@ class MotionRules {
   /// [duration] for [kind] under [state]: zero when still, shorter when a reduced essential or feedback animation.
   Duration durationFor(MotionClass kind, Duration duration, DeviceProfileState state) => durationForMode(kind, modeFor(kind, state), duration);
 
-  /// [duration] for [kind] running in [mode].
+  /// [duration] for [kind] running in [mode]; zero while still, which suits implicit animations and delays only.
   Duration durationForMode(MotionClass kind, MotionMode mode, Duration duration) {
     if (mode == MotionMode.still) return Duration.zero;
     if (mode == MotionMode.full || !shortensWhenReduced(kind)) return duration;
     return duration * reducedDurationFactor;
   }
 
+  /// [duration] for a controller of [kind] in [mode]; never zero, as `repeat` can't run on a zero period.
+  ///
+  /// While still it keeps [duration] and the controller rests on its still frame instead. A loop ([loops]) keeps
+  /// its period while reduced, since a spinner or typing dots that spin twice as fast look broken; it repaints
+  /// less often instead ([capsFrames]).
+  Duration controllerDurationForMode(MotionClass kind, MotionMode mode, Duration duration, {bool loops = false}) {
+    if (mode == MotionMode.still || loops) return duration;
+    return durationForMode(kind, mode, duration);
+  }
+
   /// Whether [kind] runs shorter when reduced; the others repaint less often instead.
   static bool shortensWhenReduced(MotionClass kind) => kind == MotionClass.essential || kind == MotionClass.feedback;
+
+  /// Whether [kind] in [mode] repaints at most [reducedFps] times a second; a loop ([loops]) does even when it
+  /// is a class that otherwise runs shorter, because it keeps its period.
+  static bool capsFrames(MotionClass kind, MotionMode mode, {bool loops = false}) => mode == MotionMode.reduced && (loops || !shortensWhenReduced(kind));
+}
+
+/// Combines modes from several sources: the device, the watchdog and the load budget.
+extension MotionModeOrder on MotionMode {
+  /// The lower of this and [cap].
+  MotionMode atMost(MotionMode cap) => index <= cap.index ? this : cap;
 }

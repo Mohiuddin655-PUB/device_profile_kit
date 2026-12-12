@@ -9,6 +9,7 @@ Map<String, Object?> profileStateToJson(DeviceProfileState state) => {
   DeviceProfileJsonKeys.baseTier: state.baseTier.name,
   DeviceProfileJsonKeys.motion: state.motion.name,
   DeviceProfileJsonKeys.blur: state.blur,
+  DeviceProfileJsonKeys.backdropBlur: state.backdropBlur,
   DeviceProfileJsonKeys.shaders: state.shaders,
   DeviceProfileJsonKeys.particles: state.particles,
   DeviceProfileJsonKeys.autoplayVideo: state.autoplayVideo,

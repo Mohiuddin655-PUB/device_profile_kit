@@ -25,12 +25,14 @@ import 'spec_drift.dart';
 import 'specs_refresher.dart';
 import 'specs_retry.dart';
 
+part 'device_profile_engine_config.dart';
 part 'device_profile_engine_quality.dart';
 part 'device_profile_engine_specs.dart';
 
 /// Reads specs, follows live signals and jank, and reports each new snapshot.
 ///
-/// Kept apart from `DeviceProfile` so a dispose and a later init start clean.
+/// Kept apart from `DeviceProfile` so a dispose and a later init start clean. A later init without a dispose
+/// hands its settings to [EngineConfig.reconfigure], so the settings are not left half from each call.
 class DeviceProfileEngine {
   /// Creates an engine; [onState] gets every new snapshot, including ones equal to the last but with fresher
   /// drifting specs, so listeners that compare (a `ValueNotifier`) stay quiet for those.
@@ -53,28 +55,28 @@ class DeviceProfileEngine {
   });
 
   /// The app's hooks.
-  final DeviceProfileDelegate delegate;
+  DeviceProfileDelegate delegate;
 
   /// Tier thresholds.
-  final DeviceTierRules rules;
+  DeviceTierRules rules;
 
   /// Tier and live state to snapshot.
-  final DeviceProfilePolicy policy;
+  DeviceProfilePolicy policy;
 
   /// Jank settings.
-  final JankConfig jank;
+  JankConfig jank;
 
   /// Longest wait for the native specs.
-  final Duration specsTimeout;
+  Duration specsTimeout;
 
   /// Most drops from memory pressure at once.
-  final int maxMemoryDrops;
+  int maxMemoryDrops;
 
   /// Time without memory pressure that steps one memory drop back up; null never does.
-  final Duration? memoryRecovery;
+  Duration? memoryRecovery;
 
   /// Least time between two spec refreshes caused by resumes.
-  final Duration refreshEvery;
+  Duration refreshEvery;
 
   /// Receives each new snapshot.
   final void Function(DeviceProfileState state) onState;
@@ -86,15 +88,15 @@ class DeviceProfileEngine {
   final List<Duration> retryDelays;
 
   /// Rules that replace the budget's flag per feature.
-  final Map<DeviceFeature, DeviceRule> featureRules;
+  Map<DeviceFeature, DeviceRule> featureRules;
 
   /// Native channels.
   final DeviceProfileChannel channel;
 
   /// Network quality thresholds and window.
-  final NetworkQualityConfig networkQuality;
+  NetworkQualityConfig networkQuality;
 
-  late final NetworkQualityMeter _meter = NetworkQualityMeter(config: networkQuality, onExpire: _requality);
+  late NetworkQualityMeter _meter = NetworkQualityMeter(config: networkQuality, onExpire: _requality);
 
   DeviceOverride? _override;
   DeviceSpecs _specs = const DeviceSpecs();
@@ -120,17 +122,10 @@ class DeviceProfileEngine {
       _signals = channel.signals().listen(_onSignal, onError: _onSignalsError);
       // Mid is only a stand-in while the first read is missing, so it is tried again until it comes.
       if (first == null) _retry = SpecsRetry(read: _readSpecs, onSpecs: _onFullSpecs, delays: retryDelays)..start();
-      _refresher = SpecsRefresher(
-        channel: channel,
-        timeout: specsTimeout,
-        every: refreshEvery,
-        onSpecs: _onFreshSpecs,
-        onError: _report,
-        before: () => _retry?.now() ?? Future<void>.value(),
-      )..start();
+      _startRefresher();
     }
-    final drops = _drops = LiveDrops(maxMemoryDrops: maxMemoryDrops, memoryRecovery: memoryRecovery, read: () => _live, write: _update);
-    _jankMonitor = JankMonitor(onJank: drops.onJank, onRecover: drops.onJankRecover, config: jank)..start();
+    _startDrops();
+    _startJank();
     _emit(DeviceProfileReason.initial, always: true);
   }
 

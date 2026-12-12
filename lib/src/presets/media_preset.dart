@@ -1,3 +1,4 @@
+import '../device_enums.dart';
 import '../device_profile_state.dart';
 import '../network/network_quality.dart';
 import '../rules/device_resolver.dart';
@@ -8,14 +9,17 @@ class MediaBudget {
   /// Creates a budget.
   const MediaBudget({required this.autoplayVideo, required this.videoMaxHeight, required this.imageScale, required this.prefetchCount});
 
-  /// Videos may start without a tap.
+  /// Videos may start without a tap. The answer for a player: it needs the tier's budget, the policy's
+  /// `allows(DeviceFeature.autoplayVideo)` (battery saver, feature rules) and [MediaPreset.autoplayRule]
+  /// (heat, Data Saver, low battery) plus a network that isn't poor.
   final bool autoplayVideo;
 
   /// The tallest video rendition to pick, in pixels (480, 720, 1080…).
   final int videoMaxHeight;
 
   /// Multiply an image's shown size by this for its decode size (`cacheWidth`),
-  /// so weak devices decode smaller bitmaps.
+  /// so weak devices decode smaller bitmaps. It follows the live tier, so heat or jank change it mid-session;
+  /// for cache keys and decode widths use `DeviceProfile.i.sessionMedia.imageScale`, which doesn't.
   final double imageScale;
 
   /// How many items ahead of the visible one to preload (images, videos).
@@ -91,6 +95,14 @@ class MediaPreset implements DeviceResolver<MediaBudget> {
   /// Whether videos may still start without a tap while the network quality is poor.
   final bool autoplayOnPoorNetwork;
 
+  /// The budget for [tier] as it stands, with no live cuts: what `DeviceProfile.i.sessionMedia` gives for the
+  /// base tier.
+  MediaBudget forTier(DeviceTier tier) => switch (tier) {
+    DeviceTier.low => low,
+    DeviceTier.mid => mid,
+    DeviceTier.high => high,
+  };
+
   @override
   MediaBudget resolve(DeviceProfileState state) {
     final base = state.pick(low: low, mid: mid, high: high);
@@ -100,7 +112,13 @@ class MediaPreset implements DeviceResolver<MediaBudget> {
     if (live.connection.metered && height > meteredVideoMaxHeight) height = meteredVideoMaxHeight;
     if (saving && height > savingVideoMaxHeight) height = savingVideoMaxHeight;
     final prefetch = saving && base.prefetchCount > savingPrefetchCount ? savingPrefetchCount : base.prefetchCount;
-    final autoplay = base.autoplayVideo && (autoplayOnPoorNetwork || live.networkQuality != NetworkQuality.poor) && autoplayRule.resolve(state);
+    // Also the policy's flag (and any feature rule replacing it), so media.autoplayVideo and
+    // allows(DeviceFeature.autoplayVideo) never disagree; this one is the stricter, for players to use.
+    final autoplay =
+        base.autoplayVideo &&
+        state.allows(DeviceFeature.autoplayVideo) &&
+        (autoplayOnPoorNetwork || live.networkQuality != NetworkQuality.poor) &&
+        autoplayRule.resolve(state);
     return base.copyWith(autoplayVideo: autoplay, videoMaxHeight: height, prefetchCount: prefetch);
   }
 }

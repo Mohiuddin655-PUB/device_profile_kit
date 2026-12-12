@@ -13,6 +13,9 @@ abstract final class DeviceProfileJsonKeys {
   /// Blur allowed.
   static const String blur = 'blur';
 
+  /// Backdrop blur allowed.
+  static const String backdropBlur = 'backdropBlur';
+
   /// Shaders allowed.
   static const String shaders = 'shaders';
 

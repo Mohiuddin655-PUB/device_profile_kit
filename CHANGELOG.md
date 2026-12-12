@@ -1,3 +1,36 @@
+## 1.4.0
+
+* Fix: a `MotionController`, an attached controller or a `motionLoop` duration is never zero while still, so
+  `repeat()` no longer asserts (debug) or throws (release); it rests on its still frame. `MotionController.repeat`
+  goes the way of `loop()`. Never pass `Duration.motion` to `repeat()`; use `Duration.motionLoop`.
+* Fix: a looping `MotionController` holds its budget room only while it may move.
+* Fix: reduced loops (spinners, typing dots) keep their period and repaint at `reducedFps`.
+* Fix: `DeviceBudget.wouldRun` ranks the feature as `acquire` would; new `latest:` argument.
+* `MotionTicker` / `createMotionTicker` for ticker-driven motion: stops while still, throttled while reduced,
+  watched by the watchdog.
+* `modeListenable` on `MotionController`, `MotionAttachment` and `MotionTicker`, watchdog cuts included.
+* `Duration.motionDelay`, `Duration.motionLoop`, `MotionController.play(delay:)` and `loop(delay:)`.
+* Frame-capped views for controllers the app keeps: `MotionAttachment.view`, `Animation<double>.motionView(kind)`;
+  `attachMotion(repeats:)`.
+* Watchdog: caps and records are kept per label for the session, so identical tiles are cut together and a
+  reopened screen starts at its cut; partner work per frame is bounded. `onMotionCapped` gets the label group.
+* `DeviceLoad(groups: {...})`: a load in several groups counts against each limit. `DeviceGroups` moved to
+  `lib/keys` (same import).
+* `DeviceProfile.i.sessionMedia`: a session-stable media budget for cache keys and decode widths.
+* `DeviceFeature.backdropBlur`: a separate switch for `BackdropFilter`. It follows `DeviceFeature.blur` by
+  default, so nothing changes until a rule turns it off on its own. `DeviceProfile.i.blurSigma(sigma)`.
+  An exhaustive `switch` on `DeviceFeature` needs the new value.
+* `media.autoplayVideo` also follows `allows(DeviceFeature.autoplayVideo)`.
+* A second `init` applies every argument and notifies once.
+* `DeviceBudgetGate` releases its room under another route or offstage; `DeviceBudgetItem` measures again on
+  layout changes without a scroll.
+* A failed signal-group start is retried after 2/10/30 s and on resume.
+* An unknown budget feature with no load asserts in debug.
+* Battery level is floored to its 5% step natively. Android: a lost network that is no longer the default no
+  longer reports offline. A debugLabel containing "; DISPOSED" no longer confuses `attachMotion`.
+* Docs: heat only drops the tier; `Duration.motion` and `Curve.motion` need a rebuild on profile changes.
+* CI also checks Flutter 3.44.0, the minimum.
+
 ## 1.3.0
 
 * Network quality: `DeviceProfile.i.networkQuality` (`state.live.networkQuality`) is `unknown`, `offline`,

@@ -15,7 +15,7 @@ desktop or without the native side it quietly keeps mid-tier defaults.
 ```dart
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await DeviceProfile.i.init(delegate: MyDelegate()); // safe to call more than once
+  await DeviceProfile.i.init(delegate: MyDelegate()); // a later call applies all its arguments
   PaintingBinding.instance.imageCache
     ..maximumSizeBytes = DeviceProfile.i.imageCacheBytes
     ..maximumSize = DeviceProfile.i.imageCacheCount;
@@ -23,6 +23,8 @@ Future<void> main() async {
 }
 ```
 
+A later `init` before `dispose` applies all its arguments (keys are added to the earlier ones), keeps live
+drops and the override, tells listeners once and returns the first call's future.
 Call `DeviceProfile.i.dispose()` to stop every listener; `init` may be called again later.
 
 ## Read
@@ -50,7 +52,7 @@ real changes: free RAM and disk drifting, or the battery moving inside a 5% step
 | RAM, cores, clock, disk, OS, model | yes | free disk and RAM on resume | yes | no clock |
 | Thermal, battery saver | yes | yes | API 29+ thermal | yes |
 | Reduce motion, animation scale | yes | yes | animator scale | Reduce Motion |
-| Battery level (5% steps), charging | `battery` | on demand | yes | -1 on simulator |
+| Battery level (5% steps, floored), charging | `battery` | on demand | yes | -1 on simulator |
 | Network type, metered, Data Saver | `connection` | on demand | ConnectivityManager | NWPathMonitor (Low Data Mode) |
 | Link speed estimate | `connection.downKbps`, `.upKbps`, `.generation` | on demand | link bandwidth (kbps) | cellular generation (CoreTelephony) |
 | Refresh rate, size, density | `display` | no | max mode | max FPS |
@@ -63,7 +65,8 @@ Memory pressure and jank drop the tier while they last. Android needs only
 
 ## What runs when
 
-The kit only does work the app uses.
+The kit only does work the app uses. A failed start of a signal group is tried again after 2 s,
+10 s and 30 s, then on each resume.
 
 - **Always, from `init`:** thermal, battery saver, reduce motion / animation scale and memory
   pressure, because the tier depends on them. Plus the frame timing for jank.
@@ -155,11 +158,25 @@ DeviceProfile.i.init(
 | `network.imageScale` (download size) | 0.5 | 0.75 | 1 | Data Saver or poor network: 0.5 |
 | `network.prefetch` | off | on | on | offline, Data Saver, poor network; metered if `prefetchOnMetered` is false |
 | blur | off | on | on | |
+| backdrop blur (`DeviceFeature.backdropBlur`) | follows blur | follows blur | follows blur | its own feature rule, or a feature rule turning blur off |
 | shaders | off | off | on | |
 | particles | off | on | on | battery saver |
 | image cache | 50 MB / 300 | 100 MB / 600 | 200 MB / 1000 | |
 | disk cache | 100 MB | 250 MB | 500 MB | low storage: 50 MB |
 | `listCacheExtent` | 250 | 500 | 1000 | |
+
+`media` follows the live tier, so heat or jank can change `media.imageScale` mid-session. For cache keys and
+decode widths (`ResizeImage`, `cacheWidth`) use `DeviceProfile.i.sessionMedia`: the base tier's budget, fixed
+from the first snapshot after `init`, so a tier drop never decodes every image again under new keys.
+`media.autoplayVideo` is the answer for players: it needs `allows(DeviceFeature.autoplayVideo)` (battery saver,
+your feature rules) and the media preset's `autoplayRule` (heat, Data Saver, low battery, poor network).
+
+`DeviceFeature.blur` gates blur as before: off on low. A cheap static blur, such as a pre-blurred asset or a
+glow drawn once, needs no gate. `DeviceFeature.backdropBlur` is a separate switch for `BackdropFilter`, which
+blurs again every frame. By default it follows `blur`, and you can turn it off on its own:
+`init(featureRules: {DeviceFeature.backdropBlur: DeviceRule(minTier: DeviceTier.high)})`.
+`DeviceProfile.i.blurSigma(20)` sizes a sigma by tier (low ×0.5, mid ×0.75, high ×1) and gives 0 while blur
+is off, when the filter is best left out.
 
 ## Network quality
 
@@ -237,8 +254,9 @@ phone's motion setting then decide its `MotionMode` (`still`, `reduced` or `full
 | `ambient` | loops on its own | still | reduced (30 fps) | full |
 | `heavy` | blur, shaders, particles, Lottie | still | reduced (30 fps) | full |
 
-Animations off or reduce motion on the phone makes every class still. Battery saver or a hot phone
-stops decorative and ambient motion and cuts heavy motion back.
+Animations off or reduce motion on the phone makes every class still. Battery saver (and the low tier's
+reduced motion) stops decorative and ambient motion and cuts heavy motion back. A hot phone doesn't stop
+motion by itself: heat drops the tier, and each class then gets that tier's mode.
 
 ```dart
 MotionGate(kind: MotionClass.ambient, still: const BackgroundStill(), child: const BackgroundWaves());
@@ -249,7 +267,21 @@ waves.loop(reverse: true); // rests on its end while still, starts again by itse
 MotionBuilder(kind: MotionClass.heavy, builder: (context, mode) => Confetti(count: mode == MotionMode.full ? 120 : 40));
 
 DeviceProfile.i.motionDurationFor(MotionClass.essential, const Duration(milliseconds: 300));
+
+final dots = MotionController(kind: MotionClass.feedback, vsync: this, duration: const Duration(milliseconds: 900));
+dots.loop(delay: const Duration(milliseconds: 150)); // a reduced loop keeps its period and repaints at 30 fps
+card.play(delay: const Duration(milliseconds: 80) * index); // staggers shrink while reduced and vanish while still
+waves.modeListenable; // hears device, watchdog and budget changes
+
+// Motion driven from a tick callback: a timeline, a voice wave, a background clock.
+final clock = createMotionTicker(this, MotionClass.ambient, (elapsed) => _paint(elapsed), label: 'home_clock')..start();
+clock.dispose();
 ```
+
+`MotionController.repeat()` goes the way of `loop()`. While still, a controller keeps its real duration and
+rests on its still frame, so `repeat` never runs on a zero period. A `MotionTicker` stops while still, ticks
+at most `reducedFps` times a second while reduced, starts again by itself, and is watched by the watchdog;
+the elapsed time it passes counts only the time it ran.
 
 Change the table with `DeviceProfile.i.init(motionRules: MotionRules(low: {...}))`.
 
@@ -285,25 +317,37 @@ MotionController(kind: MotionClass.heavy, vsync: this, duration: d, watch: false
 MotionWatchdog.i.report; // {'reward_confetti': 'reduced'}
 ```
 
+Animations that share a label (`debugLabel`, or `label` on an attachment or ticker) are judged and cut as one,
+so identical tiles are cut together. The cut outlives them for the session: a screen opened again starts at
+it, and its wait to try again starts over then. An animation with no label (its label is just its class
+name) is judged on its own.
+
 `DeviceProfileDelegate.onMotionCapped(label, kind, cap)` tells the app, for logs and crash keys.
 
 ### Implicit animations and existing controllers
 
 ```dart
 AnimatedContainer(
-  duration: AppDurations.medium.motion(MotionClass.essential), // zero while still, half while reduced
+  duration: AppDurations.medium.motion(MotionClass.essential), // zero while still, half while reduced: one-off runs only
   curve: Curves.elasticOut.motion(MotionClass.essential),      // calm curve while reduced
 );
+AnimationController(vsync: this, duration: period.motionLoop(MotionClass.ambient))..repeat(); // never zero; keeps its period
+Future.delayed(stagger.motionDelay(MotionClass.essential), show);                             // zero while still
 
 // An AnimationController you already have, without rewriting it as a MotionController.
-final attachment = controller.attachMotion(MotionClass.ambient, onResume: () => controller.repeat());
+final attachment = controller.attachMotion(MotionClass.heavy, repeats: true, onResume: () => controller.repeat());
+Lottie(controller: attachment.view); // repaints at 30 fps while reduced
+controller.motionView(MotionClass.heavy); // the same cap without an attachment
 attachment.detach(); // before controller.dispose()
 ```
 
 Curves cost nothing to draw; only springy ones (elastic, bounce, back) are swapped for a calm one while
-reduced, because squeezed into a shorter run they look like a jolt. An attached controller gets sized
-durations, rests on its still frame and is watched by the watchdog; its frames are not capped at 30 fps
-like a `MotionController`'s.
+reduced, because squeezed into a shorter run they look like a jolt. `Duration.motion`, `motionLoop`,
+`motionDelay` and `Curve.motion` read the profile when called: call them in `build` under something that
+rebuilds on profile changes (`MotionBuilder`, `DeviceProfileSelector`). Never pass `motion()` to `repeat()`:
+it is zero while still. An attached controller gets sized durations (loops keep their period with
+`repeats: true`), rests on its still frame and is watched by the watchdog. A plain controller can't cap its
+own frames, so hand `attachment.view` (or `controller.motionView(kind)`) to the widget that repaints on it.
 
 ## Load budget (percent)
 
@@ -328,7 +372,7 @@ await DeviceProfile.i.init(
   }),
 );
 
-// A widget holds its room while on screen.
+// A widget holds its room while seen: not under another route, not offstage.
 DeviceBudgetGate(feature: 'wallpaper_video', child: videoBg, skipped: imageBg);
 
 // A player holds it while playing.
@@ -346,6 +390,11 @@ DeviceProfile.i.budget.report;               // {video_call: full, confetti: ski
 `slot.value`, `wouldRun` and `report` are current at once; listeners hear of a change once per frame,
 outside build, layout and paint, so taking a slot while building never rebuilds a sibling mid-frame.
 
+A load may be in several groups: `DeviceLoad(share: 10, priority: 60, groups: {DeviceGroups.video, DeviceGroups.audio})`
+counts against each limit and is skipped when any is full (`group:` still works for one). `wouldRun` ranks the
+feature as `acquire` would (pass `latest: false` for an item that only joins). A feature in no preset and with
+no `load` asserts in debug.
+
 | | low | mid | high |
 |---|---|---|---|
 | Capacity | 40% | 70% | 100% |
@@ -358,6 +407,9 @@ outside build, layout and paint, so taking a slot while building never rebuilds 
 and not in an offstage subtree (a hidden tab, a covered page); its priority follows how much of it shows and how near
 the middle it is. The latest one picked in a group (a tap, or `acquire` with `latest: true`) always plays
 first, below only priority 100. With `rotate`, members left out take turns, so every item plays for a while.
+It also measures again when its layout moves without a scroll (an item inserted above, a growing header, the
+keyboard, the end of a route transition), heard through the nearest `ScrollNotificationObserver` (every
+`Scaffold` has one).
 
 ```dart
 const DeviceBudgetPreset(loads: {

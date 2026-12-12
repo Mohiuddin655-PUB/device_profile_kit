@@ -120,17 +120,20 @@ void main() {
     budget.acquire('wallpaper');
     expect(budget.wouldRun('confetti'), DeviceLoadMode.skipped);
     expect(budget.wouldRun('big'), DeviceLoadMode.full);
-    expect(budget.wouldRun('unknown'), DeviceLoadMode.full);
     expect(budget.report, {'call': 'full', 'wallpaper': 'reduced'});
     DeviceProfile.i.override(tier: DeviceTier.low);
     video('v', 50);
-    expect(budget.wouldRun('v2', load: const DeviceLoad(share: 1, priority: 99, group: DeviceGroups.video)), DeviceLoadMode.skipped);
+    // Acquired, a latest video ranks first and pushes 'v' out, so it would play: wouldRun says the same.
+    expect(budget.wouldRun('v2', load: const DeviceLoad(share: 1, priority: 99, group: DeviceGroups.video)), DeviceLoadMode.full);
+    expect(budget.wouldRun('v2', load: const DeviceLoad(share: 1, priority: 10, group: DeviceGroups.video), latest: false), DeviceLoadMode.skipped);
   });
 
-  test('a feature in no preset costs nothing and runs in full', () {
+  test('a feature in no preset and with no load asserts in debug', () {
     budget.acquire('call');
-    final free = budget.acquire('free');
-    expect(free.value, DeviceLoadMode.full);
+    expect(() => budget.acquire('free'), throwsAssertionError);
+    expect(() => budget.wouldRun('unknown'), throwsAssertionError);
+    final inline = budget.acquire('free', load: const DeviceLoad(share: 0, priority: 100));
+    expect(inline.value, DeviceLoadMode.full);
     expect(budget.used, 50);
   });
 }

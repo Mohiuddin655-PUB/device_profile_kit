@@ -20,9 +20,11 @@ internal class BatteryReader(context: Context) {
     companion object {
         // Battery broadcasts arrive for every voltage and temperature tick;
         // 5% steps keep Dart from rebuilding for changes nobody acts on.
+        // Floored, not rounded, like Dart's batteryStep: a rounded 15% could be 12.5%,
+        // so a "below 15%" check would only fire at 12.5%.
         fun coarse(level: Int, scale: Int): Double {
             if (level < 0 || scale <= 0) return -1.0
-            val steps = Math.round(level * 20.0 / scale)
+            val steps = level * 20 / scale
             return steps.coerceIn(0, 20) / 20.0
         }
 

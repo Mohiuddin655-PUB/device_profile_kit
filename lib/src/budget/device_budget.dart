@@ -70,12 +70,13 @@ class DeviceBudget extends ChangeNotifier {
   }
 
   /// Starts [feature] and holds its room until [DeviceBudgetSlot.release]. Its load comes from the preset,
-  /// or from [load]; a feature in neither costs nothing and always runs in full.
+  /// or from [load]; a feature in neither costs nothing and always runs in full (and asserts in debug, as it is
+  /// most likely a typo or a preset that missed it).
   ///
   /// It becomes the latest of its group, playing before the others, unless [latest] is false, such as for an
   /// item that only scrolled into view; call [DeviceBudgetSlot.bump] when the user picks it.
   DeviceBudgetSlot acquire(String feature, {DeviceLoad? load, bool latest = true}) {
-    final slot = DeviceBudgetSlot._(feature, load ?? _preset.loads[feature] ?? const DeviceLoad(share: 0, priority: 100), _tick());
+    final slot = DeviceBudgetSlot._(feature, _loadFor(feature, load), _tick());
     if (latest) slot._touched = slot._order;
     _slots.add(slot);
     _joined = true;
@@ -84,18 +85,26 @@ class DeviceBudget extends ChangeNotifier {
     return slot;
   }
 
-  /// How [feature] would run if started now, without taking room; skipped when there is no room.
-  DeviceLoadMode wouldRun(String feature, {DeviceLoad? load}) {
+  /// How [feature] would run if [acquire]d now with the same [load] and [latest], without taking room;
+  /// skipped when there is no room. It is ranked as a slot would be, so a latest one that would push another
+  /// member of its group out answers full, as `acquire` would make it.
+  DeviceLoadMode wouldRun(String feature, {DeviceLoad? load, bool latest = true}) {
+    final want = _loadFor(feature, load);
+    if (want.essential) return DeviceLoadMode.full;
     _settle();
-    final want = load ?? _preset.loads[feature];
-    if (want == null || want.essential) return DeviceLoadMode.full;
-    final group = want.group;
-    final limit = group == null ? null : _preset.groupLimits[group]?.resolve(DeviceProfile.i.value);
-    if (limit != null && _running(_slots, group!) >= limit) return DeviceLoadMode.skipped;
-    final free = capacity - _usedAbove(_slots, want.priority);
-    if (want.share <= free) return DeviceLoadMode.full;
-    if (want.lightShare > 0 && want.lightShare <= free) return DeviceLoadMode.reduced;
-    return DeviceLoadMode.skipped;
+    final probe = DeviceBudgetSlot._(feature, want, _next + 1);
+    if (latest) probe._touched = probe._order;
+    return _plan([..._slots, probe], _turns, _preset, capacity, DeviceProfile.i.value).modes[probe]!;
+  }
+
+  DeviceLoad _loadFor(String feature, DeviceLoad? load) {
+    final found = load ?? _preset.loads[feature];
+    assert(
+      found != null,
+      'DeviceBudget: "$feature" is not in DeviceBudgetPreset.loads and no load was given, so it would run in full '
+      'at no cost. Add it to the preset passed to DeviceProfile.i.init(budget: ...) or pass load:.',
+    );
+    return found ?? const DeviceLoad(share: 0, priority: 100);
   }
 
   /// The running features and how each runs, for debugging and reports.

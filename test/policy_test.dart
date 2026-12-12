@@ -9,16 +9,16 @@ const int _gb = 1024 * _mb;
 void main() {
   test('each tier gets its own budget', () {
     final low = stateOf(DeviceTier.low);
-    expect([low.motion, low.blur, low.shaders, low.particles, low.autoplayVideo], [MotionLevel.reduced, false, false, false, false]);
+    expect([low.motion, low.blur, low.backdropBlur, low.shaders, low.particles, low.autoplayVideo], [MotionLevel.reduced, false, false, false, false, false]);
     expect([low.imageCacheBytes, low.imageCacheCount, low.diskCacheBytes], [50 * _mb, 300, 100 * _mb]);
     expect(low.listCacheExtent, 250);
 
     final mid = stateOf(DeviceTier.mid);
-    expect([mid.motion, mid.blur, mid.shaders, mid.particles, mid.autoplayVideo], [MotionLevel.full, true, false, true, true]);
+    expect([mid.motion, mid.blur, mid.backdropBlur, mid.shaders, mid.particles, mid.autoplayVideo], [MotionLevel.full, true, true, false, true, true]);
     expect([mid.imageCacheBytes, mid.imageCacheCount, mid.diskCacheBytes], [100 * _mb, 600, 250 * _mb]);
 
     final high = stateOf(DeviceTier.high);
-    expect([high.motion, high.blur, high.shaders, high.particles], [MotionLevel.full, true, true, true]);
+    expect([high.motion, high.blur, high.backdropBlur, high.shaders, high.particles], [MotionLevel.full, true, true, true, true]);
     expect([high.imageCacheBytes, high.imageCacheCount, high.diskCacheBytes], [200 * _mb, 1000, 500 * _mb]);
     expect(high.listCacheExtent, 1000);
   });

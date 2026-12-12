@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+
+import '../../keys/device_groups.dart';
 import '../device_enums.dart';
 import '../device_live_state.dart';
 import '../device_profile_state.dart';
@@ -5,14 +8,8 @@ import '../network/network_quality.dart';
 import '../signal_demand.dart';
 import '../rules/device_value.dart';
 
-/// Group names the kit knows a default limit for.
-abstract final class DeviceGroups {
-  /// Videos playing at once; each holds a hardware decoder and heats the phone.
-  static const String video = 'video';
-
-  /// Sounds playing at once.
-  static const String audio = 'audio';
-}
+// Re-exported, so code that imported the groups from here before they moved to lib/keys still builds.
+export '../../keys/device_groups.dart';
 
 /// How a feature in the [DeviceBudget] runs right now, from least to most.
 enum DeviceLoadMode {
@@ -33,7 +30,9 @@ enum DeviceLoadMode {
 /// goes first, and 100 is never skipped or cut back.
 class DeviceLoad {
   /// Creates a load. [reducedShare] defaults to half of [share]; 0 means the feature has no lighter version.
-  const DeviceLoad({required this.share, required this.priority, this.reducedShare, this.group, this.rotate})
+  /// [group] is the short way to name one group; [groups] names several, such as a video with sound in both
+  /// [DeviceGroups.video] and [DeviceGroups.audio]. Both may be given; the load is in all of them.
+  const DeviceLoad({required this.share, required this.priority, this.reducedShare, this.group, this.groups = const {}, this.rotate})
     : assert(share >= 0 && share <= 100, 'share is a percent'),
       assert(priority >= 0 && priority <= 100, 'priority is a percent');
 
@@ -49,6 +48,12 @@ class DeviceLoad {
   /// A group with a limit on how many may run at once, such as [DeviceGroups.video]; the rest are skipped.
   final String? group;
 
+  /// More groups the load is in; it counts against each one's limit and is skipped when any is full.
+  final Set<String> groups;
+
+  /// Every group the load is in: [group] and [groups] together.
+  Set<String> get allGroups => group == null ? groups : {group!, ...groups};
+
   /// When set, members of its group that are skipped take turns: every [rotate] the one that waited longest
   /// plays in place of an older one, so each item gets to play for a while.
   final Duration? rotate;
@@ -59,6 +64,7 @@ class DeviceLoad {
     priority: priority ?? this.priority,
     reducedShare: reducedShare ?? this.reducedShare,
     group: group,
+    groups: groups,
     rotate: rotate,
   );
 
@@ -76,10 +82,11 @@ class DeviceLoad {
       other.reducedShare == reducedShare &&
       other.priority == priority &&
       other.group == group &&
+      setEquals(other.groups, groups) &&
       other.rotate == rotate;
 
   @override
-  int get hashCode => Object.hash(share, reducedShare, priority, group, rotate);
+  int get hashCode => Object.hash(share, reducedShare, priority, group, Object.hashAllUnordered(groups), rotate);
 }
 
 /// The app's features and how much of the device each one may take, all in percent.

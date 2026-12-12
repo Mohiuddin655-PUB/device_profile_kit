@@ -15,6 +15,7 @@ class DeviceProfileState {
     this.tier = DeviceTier.mid,
     this.motion = MotionLevel.full,
     this.blur = true,
+    this.backdropBlur = true,
     this.shaders = false,
     this.particles = true,
     this.autoplayVideo = true,
@@ -42,6 +43,9 @@ class DeviceProfileState {
 
   /// Whether blur is allowed.
   final bool blur;
+
+  /// Whether backdrop blur (`BackdropFilter`) is allowed; follows [blur] unless turned off on its own.
+  final bool backdropBlur;
 
   /// Whether shaders are allowed.
   final bool shaders;
@@ -76,6 +80,7 @@ class DeviceProfileState {
   /// Whether [feature] may be shown.
   bool allows(DeviceFeature feature) => switch (feature) {
     DeviceFeature.blur => blur,
+    DeviceFeature.backdropBlur => backdropBlur,
     DeviceFeature.shaders => shaders,
     DeviceFeature.particles => particles,
     DeviceFeature.autoplayVideo => autoplayVideo,
@@ -105,6 +110,7 @@ class DeviceProfileState {
     tier: tier,
     motion: motion,
     blur: flags[DeviceFeature.blur] ?? blur,
+    backdropBlur: flags[DeviceFeature.backdropBlur] ?? backdropBlur,
     shaders: flags[DeviceFeature.shaders] ?? shaders,
     particles: flags[DeviceFeature.particles] ?? particles,
     autoplayVideo: flags[DeviceFeature.autoplayVideo] ?? autoplayVideo,
@@ -129,6 +135,7 @@ class DeviceProfileState {
       other.tier == tier &&
       other.motion == motion &&
       other.blur == blur &&
+      other.backdropBlur == backdropBlur &&
       other.shaders == shaders &&
       other.particles == particles &&
       other.autoplayVideo == autoplayVideo &&
@@ -148,6 +155,7 @@ class DeviceProfileState {
     tier,
     motion,
     blur,
+    backdropBlur,
     shaders,
     particles,
     autoplayVideo,
